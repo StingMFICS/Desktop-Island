@@ -1,0 +1,35 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.desktopisland.dashboard" android:versionCode="13" android:versionName="2.9">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <application android:label="PC Dashboard" android:icon="@drawable/icon"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:allowBackup="false" android:usesCleartextTraffic="true"
+        android:supportsRtl="true">
+        <service android:name=".WakeWatch" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".Renewal" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <provider android:name=".ApkProvider" android:authorities="io.desktopisland.dashboard.updates"
+            android:exported="false" android:grantUriPermissions="true"/>
+        <receiver android:name=".Glance" android:exported="false" android:label="PC Dashboard">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+        </receiver>
+        <activity android:name=".Main" android:exported="true" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="pcdashboard" android:host="connect"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

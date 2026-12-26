@@ -1,0 +1,10 @@
+* text=auto
+*.cs text eol=lf
+*.ps1 text eol=lf
+*.md text eol=lf
+*.exe binary
+*.sig binary
+*.ico binary
+*.zip binary
+*.png binary
+*.apk binary

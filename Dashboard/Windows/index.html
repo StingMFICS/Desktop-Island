@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014"><meta name="referrer" content="no-referrer">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.png">
+<title>PC Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1014;--card:#1a1d24;--line:#2c3038;--soft:#a4aab7;--green:#c0fa80;--purple:#bca2ff;--txt:#f7f8fb;--radius:23px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:-.25px}
+button,input,select{font:inherit;color:inherit}button{border:none;background:none;cursor:pointer;padding:0;touch-action:manipulation;transition:opacity .15s,background .2s,transform .15s}button:active{transform:scale(.97)}button:disabled,input:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+h1,h2,p{margin:0}h1{font-size:30px;line-height:1.13;font-weight:650;letter-spacing:-1.3px}h2{font-size:18px;font-weight:600;letter-spacing:-.65px}strong{font-weight:600}
+svg{display:block;flex-shrink:0}svg.i{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}.row,.between,.brand,.badge,.label,.track,.metric,.nav,.center{display:flex;align-items:center}.between{justify-content:space-between}.center{justify-content:center}.row,.label{gap:8px}.wrap{max-width:510px;margin:auto;padding:max(21px,env(safe-area-inset-top)) 18px calc(110px + env(safe-area-inset-bottom))}
+.brand{gap:9px;letter-spacing:-.7px;font-size:21px;font-weight:650}.brand svg{color:var(--green);width:29px;height:29px;stroke-width:2.6px}
+header{margin-bottom:24px}.badge{gap:7px;letter-spacing:0;border:1px solid #343943;padding:7px 11px;border-radius:20px;font-size:12px;color:var(--soft);background:#ffffff04}
+.badge:before,.key:before{content:"";display:inline-block;width:7px;height:7px;border-radius:100%;background:currentColor}
+.badge.live{color:var(--green);background:#b4ef7410;border-color:#b4ef741c}.badge.live:before{box-shadow:0 0 10px #b4ef7455}
+.small,.label,.sub{color:var(--soft);font-size:13px;font-weight:450}.sub{line-height:1.55}.mono,.value,.stat b,.reading,.number{font-variant-numeric:tabular-nums}
+.hero{margin:0 2px 19px}.hero .small{margin-top:7px}.hero>.i{height:28px;width:28px;color:var(--soft)}
+.card{background:var(--card);border-radius:var(--radius);border:1px solid #ffffff0b;padding:18px;margin-bottom:12px;overflow:hidden}
+.overview{background:radial-gradient(ellipse at 0 -35%,#313a32 0,transparent 58%),linear-gradient(145deg,#1d2027,#181b21)}
+.toggle{display:flex;gap:3px;padding:4px;background:#0f1218;border:1px solid #ffffff0d;border-radius:14px}
+.toggle button{padding:7px 11px;border-radius:10px;font-size:12px;font-weight:550;min-height:32px;color:var(--soft)}
+.toggle .chosen{background:#363b44;color:#fff}
+.pairgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.key{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px}.key:before{width:9px;height:9px}.lime{color:var(--green)}.violet{color:var(--purple)}
+.reading{display:flex;align-items:baseline;gap:7px;margin:3px 0}.reading b{font-size:37px;letter-spacing:-1.9px;line-height:1.18;font-weight:550}.reading span{font-size:13px;color:var(--soft)}
+.model{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.pairgrid>div{min-width:0}
+.graph{margin-top:19px;position:relative;height:130px}
+#plot{width:100%;height:100%;overflow:visible}.charttext{color:#8f97a6;font-size:11px;letter-spacing:.1px;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.stat{min-width:0;padding:16px}.stat svg{height:17px;width:17px}.stat b{font-size:23px;font-weight:550;letter-spacing:-.8px}.stat .value{margin-top:10px;display:flex;align-items:baseline;gap:5px}.stat .small{font-size:12px}
+.bar{margin:13px 0 5px;height:6px;border-radius:8px;background:#363a44;overflow:hidden}.bar div{background:var(--purple);height:100%;border-radius:inherit;transition:width .5s}
+.speed{display:flex;gap:6px;align-items:center;margin-top:8px}.speed+.speed{margin-top:3px}.speed b{font-size:18px;font-weight:550;letter-spacing:-.4px}.speed small{color:var(--soft);font-size:11px;white-space:nowrap}
+.mini{padding:16px 17px}.track{gap:13px;min-width:0}.track>div:nth-child(2){min-width:0;flex:1}
+.clip{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.track strong{display:block;font-size:16px}.track .small{margin-top:4px}
+.cover{width:51px;height:51px;flex-shrink:0;border-radius:15px;color:var(--purple);background:linear-gradient(145deg,#534475,#2a2736);background-size:cover}.cover.art svg{display:none}
+.round{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;background:#ffffff0b}.accent{color:#151c13;background:var(--green)}.round .i{height:20px;width:20px}
+.nav{position:fixed;bottom:0;left:0;right:0;gap:4px;max-width:508px;margin:auto;z-index:3;padding:10px 18px max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0e1014ee,#0e1014);backdrop-filter:blur(16px);border-top:1px solid #ffffff0d}
+.nav button{flex:1;display:grid;place-items:center;gap:5px;font-size:12px;color:var(--soft);font-weight:550;min-height:54px;border-radius:18px}.nav button.on{background:#bdff8213;color:var(--green)}
+.nav .i{width:23px;height:23px}.nav button:active{background:#ffffff12}.action{width:100%;font-size:15px;font-weight:600;min-height:50px;border-radius:15px}
+.fader{margin-top:19px}.fader .row{gap:10px}.fader .number{font-size:19px;font-weight:550}
+input[type=range]{width:100%;margin:7px 0 0;height:32px;background:transparent;appearance:none;cursor:pointer;--paint:var(--green);--val:0%;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:7px;border-radius:12px;background:linear-gradient(to right,var(--paint) var(--val),#373c47 var(--val))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:21px;height:21px;margin-top:-7px;background:#fff;box-shadow:0 1px 5px #0005;border-radius:50%}
+input[type=range]::-moz-range-track{height:7px;border-radius:12px;background:linear-gradient(to right,var(--paint) var(--val),#373c47 var(--val))}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:white}
+#seek{--paint:var(--purple)}#brightness{--paint:#ffcd83}
+.player{background:radial-gradient(ellipse at 12% -50%,#453564 0,transparent 75%),#1a1d24}.player .cover{width:67px;height:67px;border-radius:19px}.player .track strong{font-size:19px}.transport{gap:26px;margin:14px 0 0}.transport .round{height:55px;width:55px}.transport .i{width:24px;height:24px}.player .small{font-size:13px}
+#soundOut{display:flex;gap:10px;align-items:center;background:#11141a;border-radius:15px;padding:14px 12px;width:100%;margin-top:9px;text-align:left}#device{flex:1}#mute.hot{color:var(--green)}
+.deviceItem{width:100%;padding:14px;text-align:left;border-radius:13px;display:flex;gap:12px;align-items:center}.deviceItem.active{color:var(--green);background:#bbff7911}.deviceItem span{flex:1;overflow-wrap:anywhere}
+dialog{background:var(--card);color:var(--txt);width:min(94vw,480px);max-height:80dvh;padding:18px 14px;border:1px solid #ffffff15;border-radius:24px;overscroll-behavior:contain}dialog::backdrop{background:#010309ac;backdrop-filter:blur(5px)}
+.line{padding:13px 0;border-bottom:1px solid #ffffff10;gap:24px}.line:last-child{border:0}.line b{font-weight:500;max-width:68%;text-align:right;font-size:14px}
+#toast{position:fixed;z-index:10;bottom:calc(94px + env(safe-area-inset-bottom));width:max-content;max-width:90vw;left:50%;transform:translateX(-50%);background:#f1f3f5;color:#11171d;padding:13px 19px;font-size:14px;font-weight:550;border-radius:15px;box-shadow:0 10px 45px #0005;text-align:center}
+.pair{padding:clamp(28px,6vh,68px) 2px 0}.pulse{width:75px;height:75px;border-radius:26px;margin-bottom:29px;background:#c0fa8014;box-shadow:0 0 80px #baf38516;border:1px solid #c0fa802d;color:var(--green)}.pulse svg.i{width:36px;height:36px}.pair h1{font-size:33px}.pair p{font-size:15px;line-height:1.55;color:#acb4c3;margin:17px 0 26px}
+#pin{width:100%;margin:8px 0 15px;border-radius:15px;padding:17px 5px;background:#101319;border:1px solid #383e4a;text-align:center;font-size:29px;letter-spacing:7px;color:var(--txt);font-variant-numeric:tabular-nums}#pin::placeholder{color:#5d626c}
+#err{color:#ffb5a7;line-height:1.45;font-size:14px;margin:13px 0 0}.pair .card{padding:21px}.pair .sub{margin:20px 6px}.quiet{background:#ffffff0b;color:var(--txt)}
+@media(max-width:365px){.wrap{padding-left:12px;padding-right:12px}.card{padding:14px}.reading b{font-size:31px}.reading span{font-size:12px}.speed b{font-size:16px}.speed small{font-size:10px}.toggle button{padding:6px 9px}.label{font-size:12px}}
+@media(max-height:760px){.hero{margin-bottom:13px}header{margin-bottom:18px}.graph{height:94px}.pairgrid{margin-top:11px}.wrap{padding-top:14px}.nav{padding-top:6px;padding-bottom:max(7px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main class="wrap">
+<header class="between"><div class="brand"><i data-i="pulse"></i>Dashboard</div><div class="badge" id="badge">Подключение</div></header>
+<section class="pair" id="pair">
+<div class="pulse center"><i data-i="phone"></i></div>
+<h1>Подключить ПК</h1>
+<p>Открой PC Dashboard в трее Windows и введи код с экрана компьютера.</p>
+<form class="card" id="enter">
+<label class="label" for="pin">Код подключения</label>
+<input id="pin" maxlength="8" inputmode="numeric" pattern="[0-9]{8}" placeholder="00000000" autocomplete="one-time-code" required>
+<button class="action accent" id="submit">Подключиться</button>
+<div id="err" role="alert"></div>
+</form>
+<div class="native"></div><div class="sub row"><i data-i="shield"></i><span id="pairtext"></span></div>
+</section>
+<div id="pages" hidden>
+<section id="overview">
+<div class="hero between"><div><h1>Мой компьютер</h1><div id="uptime" class="small mono">Ожидание данных</div></div><i data-i="monitor"></i></div>
+<div class="card overview">
+<div class="between"><h2>Показатели</h2><div class="toggle"><button id="loadbtn" class="chosen">Нагрузка</button><button id="tempbtn">Нагрев</button></div></div>
+<div class="pairgrid">
+<div><span class="key lime">CPU</span><div class="reading"><b id="cpu">—</b><span id="ct">—</span></div><div class="model" id="cn">Процессор</div></div>
+<div><span class="key violet">GPU</span><div class="reading"><b id="gpu">—</b><span id="gt">—</span></div><div class="model" id="gn">Видеокарта</div></div>
+</div>
+<div class="graph"><svg id="plot" viewBox="0 0 320 112" preserveAspectRatio="none" aria-label="График процессора и видеокарты за минуту">
+<defs><linearGradient id="l1" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#bffb78" stop-opacity=".25"/><stop offset="1" stop-color="#bffb78" stop-opacity="0"/></linearGradient><linearGradient id="l2" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#bca2ff" stop-opacity=".26"/><stop offset="1" stop-color="#bca2ff" stop-opacity="0"/></linearGradient></defs>
+<path d="M1 4H319 M1 30H319 M1 56H319 M1 82H319 M1 108H319" stroke="#fff" stroke-dasharray="3 4" stroke-opacity=".13" fill="none"/>
+<g id="lines"></g></svg></div>
+<div class="between charttext"><span>−60 с</span><span>−30 с</span><span>Сейчас</span></div>
+</div>
+<div class="grid">
+<div class="card stat"><div class="label"><i data-i="ram"></i>Память</div><div class="value"><b id="ram">—</b><span class="small" id="total"></span></div><div class="bar"><div id="ramBar"></div></div><div id="raminfo" class="small">—</div></div>
+<div class="card stat"><div class="label"><i data-i="network"></i>Сеть</div><div class="speed"><i class="lime" data-i="down"></i><b id="down">—</b><small>Мбит/с</small></div><div class="speed"><i class="violet" data-i="up"></i><b id="up">—</b><small>Мбит/с</small></div></div></div>
+<div class="card mini track"><div class="cover center"><i data-i="music"></i></div><div><strong class="clip trackname">Медиаплеер</strong><div class="small clip artist">Нет воспроизведения</div></div><button class="round accent play" aria-label="Воспроизведение или пауза"><i data-i="play"></i></button></div>
+<div class="card mini"><div class="between"><span class="row"><i data-i="audio"></i>Громкость</span><b class="voltext">—</b></div><input class="volume" type="range" min="0" max="100" aria-label="Громкость"></div>
+</section>
+<section id="control" hidden>
+<div class="hero"><h1>Пульт</h1><div class="small">Звук, воспроизведение и экран</div></div>
+<div class="card player">
+<div class="track"><div class="cover center"><i data-i="music"></i></div><div><strong class="clip trackname">Медиаплеер</strong><div class="small clip artist"></div></div></div>
+<div id="timeline"><input id="seek" type="range" aria-label="Позиция" min="0" max="100"><div class="between charttext mono" style="margin-top:-2px"><span id="pos"></span><span id="duration"></span></div></div>
+<div class="transport center"><button id="prev" class="round" aria-label="Предыдущий"><i data-i="prev"></i></button><button class="round accent play" aria-label="Воспроизведение или пауза"><i data-i="play"></i></button><button id="next" class="round" aria-label="Следующий"><i data-i="next"></i></button></div>
+</div>
+<div class="card"><div class="between"><h2>Громкость</h2><button class="round" id="mute" aria-label="Выключить или включить звук"><i data-i="audio"></i></button></div>
+<div class="fader" style="margin-top:0"><div class="between"><span class="small" id="soundstatus">Звук компьютера</span><b class="number voltext">—</b></div><input class="volume" aria-label="Громкость ПК" type="range" min="0" max="100"></div>
+<button id="soundOut" aria-label="Выбрать аудиовыход"><i data-i="headphones"></i><span id="device" class="clip"></span><i data-i="right"></i></button></div>
+<div class="card" id="light"><div class="between"><div class="row"><i data-i="sun"></i><h2>Яркость</h2></div><strong class="number" id="brtext"></strong></div><input type="range" min="1" max="100" aria-label="Яркость монитора" id="brightness"><div class="small">Основной монитор</div></div>
+</section>
+<section id="connection" hidden><div class="hero"><h1>Подключение</h1><div class="small">PC Dashboard · Android</div></div>
+<div class="card"><div class="between"><h2>Доступ</h2><i class="lime" data-i="shield"></i></div>
+<div class="line between"><span class="small">Маршрут</span><b id="route"></b></div>
+<div class="line between"><span class="small">Отклик</span><b id="delay">—</b></div>
+<div class="line between"><span class="small">Обновлено</span><b id="time">—</b></div></div>
+<div class="card"><h2>Комплектующие</h2><div class="line between"><span class="small">CPU</span><b id="fullcpu"></b></div><div class="line between"><span class="small">GPU</span><b id="fullgpu"></b></div></div>
+<div class="card"><h2>Быстрый доступ</h2><p class="sub" style="margin-top:12px">В Chrome нажми ⋮ → «Добавить на главный экран». Сохрани домашний и удалённый адреса отдельно.</p><p class="sub" style="margin-top:11px">Для работы вне дома оставь компьютер включённым и подключись через QR-код «Через интернет» в окне PC Dashboard. Потребуется вход в GitHub.</p></div>
+<div class="native"></div><button class="quiet action" id="out">Отключить этот браузер</button></section>
+<nav class="nav"><button data-page="overview" class="on"><i data-i="gauge"></i>Монитор</button><button data-page="control"><i data-i="tune"></i>Пульт</button><button data-page="connection"><i data-i="connection"></i>Связь</button></nav>
+</div>
+</main>
+<dialog id="devices"><div class="between" style="padding:0 6px 12px"><h2>Куда вывести звук</h2><button id="close" class="round" aria-label="Закрыть"><i data-i="x"></i></button></div><div id="choices"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script></body></html>

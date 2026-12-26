@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/card"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp"
+    android:background="@drawable/surface" android:gravity="center_vertical" android:orientation="vertical">
+    <TextView android:id="@+id/stamp" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#BDA5FF" android:textSize="12sp" android:textStyle="bold" android:text="DASHBOARD   /   ПК"/>
+    <TextView android:id="@+id/pc" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#C0FA80" android:textSize="19sp" android:textStyle="bold" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/details" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#E1E4F0" android:textSize="14sp" android:layout_marginTop="3dp"/>
+</LinearLayout>

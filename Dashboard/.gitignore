@@ -1,0 +1,12 @@
+*.p12
+*.jks
+*.keystore
+*.dpapi
+*.pfx
+*.key
+*.bin
+*.apk
+.gradle/
+.idea/
+local.properties
+build/
