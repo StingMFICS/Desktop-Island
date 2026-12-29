@@ -15,6 +15,7 @@ namespace PeripheralBattery {
 internal sealed partial class Host {
  readonly JavaScriptSerializer serializer=new JavaScriptSerializer();
  readonly Diagnostics diag=new Diagnostics();
+ readonly CoolingProfiles coolingProfiles=CoolingProfiles.Shared;
  readonly Frames frames=new Frames();
  readonly Sound mixer=new Sound();
  Island island;Telemetry stats;
@@ -61,14 +62,14 @@ internal sealed partial class Host {
   if(HasCodex())launchers.Add("Codex");
   AddKnown("Telegram","Telegram.exe",Path.Combine(roaming,@"Telegram Desktop\Telegram.exe"),Path.Combine(local,@"Telegram Desktop\Telegram.exe"));
   AddKnown("Discord","Discord.exe",Path.Combine(local,@"Discord\Discord.exe"));
-  AddKnown("TeamSpeak","TeamSpeak.exe",Path.Combine(local,@"Programs\TeamSpeak\TeamSpeak.exe"),Path.Combine(pf,@"TeamSpeak\TeamSpeak.exe"));
+  AddKnown("TeamSpeak","TeamSpeak.exe",programs+@"TS\TeamSpeak.exe",Path.Combine(pf,@"TeamSpeak\TeamSpeak.exe"));
   AddKnown("Spotify","Spotify.exe",Path.Combine(roaming,@"Spotify\Spotify.exe"));
   AddKnown("Battle.net","Battle.net Launcher.exe",programs+@"Battle.net\Battle.net Launcher.exe",Path.Combine(pf86,@"Battle.net\Battle.net Launcher.exe"));
   AddKnown("Chrome","chrome.exe",Path.Combine(pf,@"Google\Chrome\Application\chrome.exe"),Path.Combine(local,@"Google\Chrome\Application\chrome.exe"));
   AddKnown("Firefox","firefox.exe",Path.Combine(pf,@"Mozilla Firefox\firefox.exe"),Path.Combine(pf86,@"Mozilla Firefox\firefox.exe"));
   AddKnown("Edge","msedge.exe",Path.Combine(pf86,@"Microsoft\Edge\Application\msedge.exe"));
-  AddKnown("LM Studio","LM Studio.exe",programs+@"LM Studio\LM Studio.exe",Path.Combine(local,@"Programs\LM Studio\LM Studio.exe"));
-  AddKnown("Zetasizer","NanoApplication.exe",programs+@"Malvern Instruments\Zetasizer Software\NanoApplication.exe",Path.Combine(pf86,@"Malvern Instruments\Zetasizer Software\NanoApplication.exe"));
+  AddKnown("LM Studio","LM Studio.exe",programs+@"LMStudio\LM Studio\LM Studio.exe",Path.Combine(local,@"Programs\LM Studio\LM Studio.exe"));
+  AddKnown("Zetasizer","NanoApplication.exe",programs+@"Zeta\Zetasizer Software\NanoApplication.exe",Path.Combine(pf86,@"Malvern Instruments\Zetasizer Software\NanoApplication.exe"));
   AddKnown("Fiji","fiji-windows-x64.exe",programs+@"Fiji.app\fiji-windows-x64.exe");
   AddKnown("Mendeley","Mendeley Reference Manager.exe",programs+@"Mendeley Reference Manager\Mendeley Reference Manager.exe");
   AddKnown("Word","WINWORD.EXE");
@@ -182,6 +183,15 @@ internal sealed partial class Host {
  static long BootTime(){return DateTimeOffset.UtcNow.ToUnixTimeSeconds()-(long)(WakeTicks()/1000);}
  long WakeEnd(){return !testing&&wake.Expires>DateTimeOffset.UtcNow.ToUnixTimeSeconds()?wake.Expires:0;}
  Result WakeReady(){return Json(new{ready=true,boot=BootTime(),wakeId=wake.marker,wakeEnd=WakeEnd(),wakeDisabled=!wake.Enabled});}
+ static object[] WithGpuFans(int[] g,object[] original){
+  if(g==null||g.Length!=4)return original;
+  var list=new List<object>();
+  for(int i=0;i<2;i++){
+   int speed=g[i]>=0?g[i]:g[i+2];
+   if(speed>=0)list.Add(new {name="GPU · "+(i+1),value=speed,unit=g[i]>=0?"об/мин":"%"});
+  }
+  return list.Concat(original??new object[0]).ToArray();
+ }
  string ExtendedState(bool roaming){
   if(island==null)return "";
   var now=DateTime.UtcNow;
@@ -190,15 +200,16 @@ internal sealed partial class Host {
    nextAudio=now.AddSeconds(4);
    bool changed;sessionsAudio=mixer.Mix(0,-2,out changed);mic=mixer.Mic(false);
   }
+  var cooling=coolingProfiles.GetStatus();
   var data=new {
    api=2,devices=island.Peripherals(),events=island.deviceEvents.ToArray(),night=island.NightActive,canNight=island.CanNight,
    vpn=new {up=stats.Tunnel,verified=stats.Verified,server=stats.Server,delay=stats.VpnDelay,automatic=autoConnect,checks=checks},
    net=new {wakeId=wake.marker,wakeEnd=WakeEnd(),wakeDisabled=!wake.Enabled,boot=BootTime(),wakeStatus=roaming?"":wake.status,wake=ReadWakeWindow(Path.Combine(folder,"wake-window.txt"),roaming||testing||!wake.active,now),delay=stats.Delay,loss=stats.Loss,delta=stats.Jitter,n=stats.TotalSamples,mac=roaming?"":diag.mac,broadcast=roaming?"":diag.broadcast},
    gpu=new {mhz=stats.Clock,watts=stats.Watts,fan=stats.Fan,used=stats.VUsed,total=stats.VTotal,hot=stats.Thermal},
-   cpu=diag.freqs,ramSpeed=diag.ramSpeed,whea=diag.whea,ioErrors=diag.diskEvents,disks=diag.disks,volumes=diag.drives,fans=diag.fans,
-   driveAt=diag.storageAt,processes=diag.tasks,at=diag.sampled,apps=launchers,plan=diag.plan,plans=diag.plans,
+   cpu=diag.freqs,ramSpeed=diag.ramSpeed,whea=diag.whea,ioErrors=diag.diskEvents,disks=diag.disks,volumes=diag.drives,fans=cooling.Readings(stats.FanReadings,WithGpuFans(stats.GpuFans,diag.fans)),cooling=cooling.Info(),
+   driveAt=diag.storageAt,processes=diag.tasks,at=diag.sampled,apps=CaseLights.Actions(cooling.Apps(launchers)),plan=diag.plan,plans=diag.plans,
    mic=mic,mix=sessionsAudio,game=frames.State(),timer=SecondsLeft(untilPower),task=scheduled,pause=SecondsLeft(untilPause),
-   refresh=refreshHz,rates=modes.Keys.ToArray(),revert=SecondsLeft(revertAt),live=true,idleMinutes=IdleMinutes,access=fromLaptop?0:ShareSeconds(),trustedDesk=AutoDesk(),shareMessage=shareMessage,offer=fileLabel,bytes=offered==null?0:offered.Length,note=note
+   refresh=refreshHz,rates=modes.Keys.ToArray(),revert=SecondsLeft(revertAt),live=true,fastFrames=true,idleMinutes=IdleMinutes,access=fromLaptop?0:ShareSeconds(),trustedDesk=AutoDesk(),shareMessage=shareMessage,offer=fileLabel,bytes=offered==null?0:offered.Length,note=note
   };
   return ",\"plus\":"+serializer.Serialize(data);
  }
@@ -213,7 +224,7 @@ internal sealed partial class Host {
    var now=DateTime.UtcNow;
    if(sessions[2].Length>0&&DateTime.UtcNow.Ticks>=valid[2]){sessions[2]="";ForgetTrust();RevokePlus();}
    if(!testing){
-    wake.Pulse(ip);
+    if(ip!="")wake.Pulse(ip);
     if(scheduled!=""&&untilPower>now&&(untilPower-now).TotalSeconds<=12&&prepareFor!=untilPower){
      prepareFor=untilPower;if(wake.Enabled)wake.Run(ip,null);
     }
@@ -322,7 +333,12 @@ internal sealed partial class Host {
      var pair=arg.Split(':');uint id;int level;bool ok;
      if(pair.Length!=2||!uint.TryParse(pair[0],out id)||id==0||!int.TryParse(pair[1],out level)||level< -1||level>100)return new Result(400);
      sessionsAudio=mixer.Mix(id,level,out ok);return Report(ok);}
-    case "launch":return Report(Launch(arg));
+    case "launch":{
+     var light=CaseLights.Decode(arg);
+     if(light.HasValue)return Report(CaseLights.Request(light.Value));
+     var choice=CoolingProfiles.Decode(arg);
+     return Report(choice==CoolingProfiles.Mode.None?Launch(arg):coolingProfiles.Request(choice));
+    }
     case "vpn":if(arg!="on"&&arg!="off")return new Result(400);return Report(Happ(arg=="on"));
     case "auto":autoConnect=arg=="on";hadLink=stats.Verified;lastLink=now;return new Result(200);
     case "sites":case "ip":CheckInternet(input=="ip");return new Result(200);

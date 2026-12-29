@@ -19,15 +19,29 @@ final class LiveScreen {
     Bitmap image;
     boolean playing,fetching;
     int faults;
+    boolean detailed;
+    long activeUntil,interaction,lastBadge;
+    TextView quality,fullQuality;
+    void activate(){activeUntil=SystemClock.elapsedRealtime()+3000;}
+    void interact(){activate();interaction++;if(!fetching)schedule(8);}
+    String qualityLabel(){return detailed?"Детально":"Быстро";}
+    void changeQuality(){
+        detailed=!detailed;
+        if(quality!=null)quality.setText(qualityLabel());
+        if(fullQuality!=null)fullQuality.setText(qualityLabel());
+        interact();
+    }
     volatile int epoch;
     final Runnable next=this::fetch;
     LiveScreen(Desk d){desk=d;a=d.a;}
     void attach(LinearLayout parent){
+        detailed=false;lastBadge=0;
         badge=a.label(parent,"",13,GREEN,10);
         small=new Surface();
         a.add(parent,small,194,5);
         LinearLayout row=a.group(parent,true,6);
-        play=a.button(row,"Пауза",false,0,()->{if(playing)pause();else start();});
+        if(desk.h.p.optBoolean("fastFrames"))quality=a.button(row,qualityLabel(),false,0,this::changeQuality);
+        play=a.button(row,"Пауза",false,5,()->{if(playing)pause();else start();});
         a.button(row,"Во весь экран",true,6,this::expand);
         a.label(parent,"Касание — клик, удержание — правая кнопка. Разведи пальцы для увеличения. Видеоряд расходует трафик.",13,MUTED,7);
     }
@@ -40,13 +54,14 @@ final class LiveScreen {
         root.setFitsSystemWindows(true);
         large=new Surface();root.addView(large,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=a.group(root,true,0);a.pad(bar,6,3);
+        if(desk.h.p.optBoolean("fastFrames"))fullQuality=a.button(bar,qualityLabel(),false,0,this::changeQuality);
         a.button(bar,"1×",false,0,()->large.reset());
         a.button(bar,"Enter",false,4,()->desk.send("enter"));
         a.button(bar,"Назад",false,4,win::dismiss);
         a.button(bar,"Стоп",false,4,()->desk.send("end"));
         win.setContentView(root);
         win.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        win.setOnDismissListener(d->{if(wide==d){large=null;wide=null;if(small!=null)small.invalidate();}});
+        win.setOnDismissListener(d->{if(wide==d){large=null;wide=null;fullQuality=null;if(small!=null)small.invalidate();}});
         win.show();win.getWindow().setLayout(-1,-1);
     }
     void pause(){
@@ -56,11 +71,11 @@ final class LiveScreen {
         image=null;redraw();
     }
     void detach(){
-        pause();if(wide!=null)wide.dismiss();wide=null;large=small=null;play=badge=null;
+        pause();if(wide!=null)wide.dismiss();wide=null;large=small=null;play=badge=quality=fullQuality=null;
     }
     void start(){
         if(playing||desk.dialog==null||!a.visible||small==null)return;
-        epoch++;playing=true;faults=0;play.setText("Пауза");
+        epoch++;playing=true;faults=0;activate();play.setText("Пауза");
         badge.setText("Получаю экран…");schedule(0);
     }
     void redraw(){if(large!=null)large.invalidate();else if(small!=null)small.invalidate();}
@@ -68,11 +83,16 @@ final class LiveScreen {
     void fetch(){
         if(!playing||fetching||small==null||desk.dialog==null||!a.visible)return;
         if(SystemClock.elapsedRealtime()>=desk.expires){pause();return;}
-        if(!a.online||desk.busy){schedule(250);return;}
+        if(!a.online){schedule(250);return;}
         final int e=epoch,rev=a.revision;
         final Pc pc=a.pc;final Pc.Pass pass=a.away?a.pass:null;final String token=a.key;
-        final String cmd=desk.h.p.optBoolean("live")?(large==null||pass!=null?"live":"wide"):"picture";
-        final long delay=cmd.equals("picture")?950:pass!=null?640:235;
+        final boolean fast=desk.h.p.optBoolean("fastFrames"),away=pass!=null;
+        final long seen=interaction;
+        final String cmd=fast?(detailed?"wide":away?"swift":"live"):
+            desk.h.p.optBoolean("live")?(large==null||away?"live":"wide"):"picture";
+        final boolean active=SystemClock.elapsedRealtime()<activeUntil;
+        final long delay=fast?(detailed?(away?240:120):away?(active?125:290):(active?67:135)):
+            cmd.equals("picture")?950:away?640:235;
         final long begin=SystemClock.elapsedRealtime();fetching=true;
         frames.execute(()->{
             Bitmap result=null;int code=0;
@@ -92,11 +112,15 @@ final class LiveScreen {
                 if(frame==null){
                     if(response!=429&&++faults>=4){pause();a.toast("Нет изображения. Нажми «Продолжить» для повторной попытки.");return;}
                     if(response!=429){image=null;redraw();badge.setText("Жду ответа ПК…");}
-                    schedule(response==429?300:1100);return;
+                    schedule(response==429?(fast?55:300):1100);return;
                 }
                 image=frame;faults=0;redraw();
-                badge.setText("●  ЭКРАН ПК     "+frame.getWidth()+" × "+frame.getHeight()+"    ·    "+(pass==null?"Wi-Fi":"Интернет"));
-                schedule(Math.max(30,delay-(SystemClock.elapsedRealtime()-begin)));
+                long now=SystemClock.elapsedRealtime(),took=now-begin;
+                if(now-lastBadge>=500){
+                    lastBadge=now;
+                    badge.setText((away?"Интернет":"Wi-Fi")+"  ·  "+frame.getWidth()+" × "+frame.getHeight()+"  ·  Кадр "+took+" мс");
+                }
+                schedule(Math.max(fast?4:30,(fast&&seen!=interaction?55:delay)-took));
             });
         });
     }

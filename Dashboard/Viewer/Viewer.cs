@@ -14,7 +14,7 @@ using System.Linq;
 
 [assembly:System.Reflection.AssemblyProduct("Desktop Viewer")]
 [assembly:System.Reflection.AssemblyTitle("Desktop Viewer")]
-[assembly:System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.3.0.0")]
 namespace DesktopViewer {
 internal sealed class RequestError:Exception {
  internal int Code;
@@ -51,7 +51,7 @@ internal sealed class Link {
   if(!Local(Ip)||away&&(!OnlineKey||first||path=="pair"))throw new InvalidOperationException();
   string address=away?Url:(first?"http://":"https://")+Ip+":47321/";
   var req=(HttpWebRequest)WebRequest.Create(address+path);
-  req.Proxy=null;req.AllowAutoRedirect=false;req.KeepAlive=false;req.Method=first?"GET":"POST";
+  req.Proxy=null;req.AllowAutoRedirect=false;req.KeepAlive=away&&path=="act"&&(input.Contains(":av=")||input.EndsWith(":live")||input.EndsWith(":wide")||input.EndsWith(":swift"));req.Method=first?"GET":"POST";
   req.ServicePoint.Expect100Continue=false;
   if(!first){
    if(!away){
@@ -67,15 +67,15 @@ internal sealed class Link {
    try{
     if(!first){
      byte[] bytes=Encoding.UTF8.GetBytes(input);req.ContentLength=bytes.Length;
-     using(var stream=await req.GetRequestStreamAsync())await stream.WriteAsync(bytes,0,bytes.Length);
+     using(var stream=await req.GetRequestStreamAsync().ConfigureAwait(false))await stream.WriteAsync(bytes,0,bytes.Length).ConfigureAwait(false);
     }
-    using(var resp=(HttpWebResponse)await req.GetResponseAsync()){
+    using(var resp=(HttpWebResponse)await req.GetResponseAsync().ConfigureAwait(false)){
      if(resp.StatusCode!=HttpStatusCode.OK)throw new RequestError((int)resp.StatusCode);
      int max=first?8192:2097152;
      if(resp.ContentLength>max)throw new IOException();
      using(var data=new MemoryStream())using(var stream=resp.GetResponseStream()){
       byte[] buf=new byte[32768];int n;
-      while((n=await stream.ReadAsync(buf,0,buf.Length))>0){if(data.Length+n>max)throw new IOException();data.Write(buf,0,n);}
+      while((n=await stream.ReadAsync(buf,0,buf.Length).ConfigureAwait(false))>0){if(data.Length+n>max)throw new IOException();data.Write(buf,0,n);}
       return data.ToArray();
      }
     }
@@ -88,7 +88,7 @@ internal sealed class Link {
  public sealed class Info {
   public string token{get;set;}public string remote{get;set;}public string grant{get;set;}
   public long expires{get;set;}public bool pendingKey{get;set;}public int viewer{get;set;}
-  public string id{get;set;}public int seconds{get;set;}public int idleMinutes{get;set;}
+  public bool fastFrames{get;set;}public string id{get;set;}public int seconds{get;set;}public int idleMinutes{get;set;}
  }
  public async Task<Info> Json(bool away,string path,string cmd){
   return new JavaScriptSerializer().Deserialize<Info>(Encoding.UTF8.GetString(await Fetch(away,path,cmd)));
@@ -139,6 +139,13 @@ internal sealed class Viewport:Control {
   return (right?"righttap=":"tap=")+(p.X-r.Left)*10000/Math.Max(1,r.Width-1)+","+(p.Y-r.Top)*10000/Math.Max(1,r.Height-1);
  }
  public Action<string> Send;
+ public Action<string> MovePoint;
+ protected override void OnMouseMove(MouseEventArgs e){
+  base.OnMouseMove(e);
+  if(image==null||MovePoint==null||!Focused||e.Button!=MouseButtons.None)return;
+  string p=Pointer(Fit(),e.Location,false);
+  if(p!=null)MovePoint("point="+p.Substring(4));
+ }
  protected override void OnPaint(PaintEventArgs e){
   if(image!=null)e.Graphics.DrawImage(image,Fit());
   else TextRenderer.DrawText(e.Graphics,"Жду изображение…",Font,ClientRectangle,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
@@ -158,7 +165,7 @@ internal sealed class Viewport:Control {
   }
  }
 }
-internal sealed class Viewer:Form {
+internal sealed partial class Viewer:Form {
  static readonly Color Bg=Color.FromArgb(16,19,26),Surface=Color.FromArgb(35,40,52),Mint=Color.FromArgb(189,251,119),Soft=Color.FromArgb(175,186,202);
  Link link=Link.Load();
  readonly Panel entry=new Panel(),card=new Panel(),desk=new Panel();
@@ -167,7 +174,18 @@ internal sealed class Viewer:Form {
  readonly TextBox ip,pin,code,input;
  readonly Button start,reset,quality,stop,send;
  readonly SemaphoreSlim inputs=new SemaphoreSlim(1,1);
- bool away,high,closing,connecting,ending;
+ bool away,high,closing,connecting,ending,fast,follow;
+ string latestPoint;
+ readonly System.Windows.Forms.Timer motion=new System.Windows.Forms.Timer();
+ readonly Button followButton;
+ DateTime activeUntil;
+ void Follow(bool value){
+  follow=value&&fast;latestPoint=null;
+  followButton.Visible=fast;
+  followButton.Text=follow?"Курсор вкл.":"Курсор выкл.";
+  followButton.ForeColor=follow?Mint:Color.White;
+  if(follow){picture.Focus();motion.Interval=away?75:33;motion.Start();}else motion.Stop();
+ }
  int revision;
  string session="";
  DateTime until,notice;
@@ -228,6 +246,16 @@ internal sealed class Viewer:Form {
   picture.Dock=DockStyle.Fill;picture.Send=cmd=>Input(cmd);
   desk.Controls.Add(picture);desk.Controls.Add(top);desk.Controls.Add(bottom);
   connection=LabelAt(top,"",18,8,530,49,15,Mint);
+  Button more=null;more=ButtonAt(top,"Режим и файлы",0,13,150,()=>More(more));
+  followButton=ButtonAt(top,"Курсор выкл.",0,13,130,()=>Follow(!follow));
+  picture.MovePoint=point=>{if(follow&&session!=""&&!ending)latestPoint=point;};
+  picture.MouseLeave+=(s,e)=>latestPoint=null;
+  picture.LostFocus+=(s,e)=>latestPoint=null;
+  motion.Tick+=(s,e)=>{
+   if(!follow||latestPoint==null||!picture.Focused||inputs.CurrentCount==0||!ContainsFocus)return;
+   var point=latestPoint;latestPoint=null;Input(point);
+  };
+  FormClosed+=(s,e)=>motion.Dispose();
   quality=ButtonAt(top,"Детализация",0,13,142,()=>{high=!high;quality.Text=high?"Экономный":"Детализация";});
   stop=ButtonAt(top,"Завершить",0,13,126,()=>Disconnect("Сеанс завершён."),true);
   input=Field(bottom,18,19,320,12000);
@@ -235,7 +263,7 @@ internal sealed class Viewer:Form {
   var enter=ButtonAt(bottom,"Enter",502,13,78,()=>Input("enter"));
   var esc=ButtonAt(bottom,"Esc",592,13,64,()=>Input("esc"));
   var fs=ButtonAt(bottom,"Развернуть",667,13,110,()=>Maximize());
-  Action layout=()=>{int w=desk.ClientSize.Width;stop.Left=w-144;quality.Left=w-300;connection.Width=w-332;fs.Left=w-130;esc.Left=w-204;enter.Left=w-292;send.Left=w-447;input.Width=w-479;};
+  Action layout=()=>{int w=desk.ClientSize.Width;stop.Left=w-144;quality.Left=w-300;followButton.Left=w-440;more.Left=w-602;connection.Width=w-628;fs.Left=w-130;esc.Left=w-204;enter.Left=w-292;send.Left=w-447;input.Width=w-479;};
   desk.Resize+=(s,e)=>layout();layout();
   input.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Paste();}};
   KeyPreview=true;KeyDown+=(s,e)=>{if(e.KeyCode==Keys.F11&&desk.Visible){Maximize();e.Handled=true;}};
@@ -289,7 +317,7 @@ internal sealed class Viewer:Form {
    var response=await link.Json(away,"act","begin");
    if(!Regex.IsMatch(response.id??"","^[A-F0-9]{32}$"))throw new InvalidDataException();
    if(IsDisposed){await link.Fetch(away,"act",response.id+":end");return;}
-   session=response.id;idleMinutes=response.idleMinutes;until=DateTime.UtcNow.AddSeconds(response.seconds);high=!away;
+   session=response.id;idleMinutes=response.idleMinutes;until=DateTime.UtcNow.AddSeconds(response.seconds);fast=response.fastFrames;high=!fast&&!away;activeUntil=DateTime.UtcNow.AddSeconds(5);Follow(false);
    quality.Text=high?"Экономный":"Детализация";connection.Text="Подключено";notice=DateTime.MinValue;
    entry.Visible=false;desk.Visible=true;AcceptButton=null;picture.Focus();Stream(++revision);
   }catch(Exception e){if(!IsDisposed)ShowEntry(Error(e));}finally{connecting=false;}
@@ -301,7 +329,10 @@ internal sealed class Viewer:Form {
  }
  async void Input(string cmd,string original=null){
   if(session==""||ending||WindowState==FormWindowState.Minimized)return;
-  int rev=revision;await inputs.WaitAsync();
+  if(!cmd.StartsWith("point="))latestPoint=null;
+  activeUntil=DateTime.UtcNow.AddSeconds(3);
+  int rev=revision;
+  if(!await inputs.WaitAsync(450)){if(rev==revision){notice=DateTime.UtcNow.AddSeconds(1);connection.Text="Связь медленная. Повтори действие.";}return;}
   try{
    if(rev!=revision||ending||session=="")return;
    await link.Fetch(away,"act",session+":"+cmd);
@@ -313,7 +344,7 @@ internal sealed class Viewer:Form {
  async void Disconnect(string note){await Finish(note);}
  async Task Finish(string note){
   if(ending||session=="")return;
-  ending=true;revision++;string id=session;session="";
+  SwitchMovie(false,false);if(fileBox!=null&&!fileBox.IsDisposed)fileBox.Close();Follow(false);ending=true;revision++;string id=session;session="";
   picture.Replace(null);connection.Text="Закрываю сеанс…";
   try{await link.Fetch(away,"act",id+":end");}catch{note="Нет связи. ПК закроет неактивный сеанс через 25 секунд.";}
   ending=false;if(!IsDisposed)ShowEntry(note);
@@ -330,16 +361,25 @@ internal sealed class Viewer:Form {
      try{var refresh=await link.Json(away,"status","renew");if(rev==revision)link.Renew(refresh);}catch{}
      if(rev!=revision||IsDisposed)return;
     }
-    var begin=DateTime.UtcNow;
-    byte[] data=await link.Fetch(away,"act",session+(high?":wide":":live"));
+    var elapsed=System.Diagnostics.Stopwatch.StartNew();
+    if(movie){await MovieStep(rev);continue;}
+    bool detailed=high;
+    byte[] data=await link.Fetch(away,"act",session+(detailed?":wide":fast&&away?":swift":":live"));
     if(rev!=revision||IsDisposed)return;
-    using(var ms=new MemoryStream(data,false))using(var bmp=Image.FromStream(ms)){
-     if(bmp.Width>2048||bmp.Height>2048)throw new IOException();
-     picture.Replace(new Bitmap(bmp));
-    }
+    var decoded=await Task.Run(()=>{
+     using(var ms=new MemoryStream(data,false))using(var bmp=Image.FromStream(ms)){
+      if(bmp.Width>2048||bmp.Height>2048)throw new IOException();
+      return new Bitmap(bmp);
+     }
+    });
+    if(rev!=revision||IsDisposed){decoded.Dispose();return;}
+    picture.Replace(decoded);
     errors=0;
-    if(DateTime.UtcNow>=notice)connection.Text="●   "+(away?"Интернет":"Дома")+"    /    "+(idleMinutes>0?"Пауза до отключения ":"")+(until-DateTime.UtcNow).ToString(@"mm\:ss")+"    /    "+(link.OnlineKey?"Ключ до "+DateTimeOffset.FromUnixTimeSeconds(link.Until).LocalDateTime.ToString("dd.MM HH:mm"):"Только дома");
-    await Task.Delay(Math.Max(25,(away?400:180)-(int)(DateTime.UtcNow-begin).TotalMilliseconds));
+    int msFrame=(int)elapsed.ElapsedMilliseconds;
+    if(DateTime.UtcNow>=notice)connection.Text="●  "+(away?"Интернет":"Дома")+"   ·   Кадр "+msFrame+" мс   ·   "+(until-DateTime.UtcNow).ToString(@"mm\:ss")+"\n"+(link.OnlineKey?"Ключ до "+DateTimeOffset.FromUnixTimeSeconds(link.Until).LocalDateTime.ToString("dd.MM HH:mm"):"Только дома");
+    bool active=DateTime.UtcNow<activeUntil;
+    int pace=!fast?(away?400:180):detailed?(away?240:120):away?(active?125:290):(active?67:135);
+    await Task.Delay(Math.Max(4,pace-msFrame));
    }catch(Exception e){
     if(rev!=revision||IsDisposed)return;
     var http=e as RequestError;
@@ -348,7 +388,7 @@ internal sealed class Viewer:Form {
     if(++errors>=3||http!=null&&(http.Code==403||http.Code==401)){Disconnect("Сеанс закрыт. "+Error(e));return;}
     connection.Text="Восстанавливаю связь…";}
    }
-   if(rev==revision&&(errors>0||limited))await Task.Delay(limited?170:900);
+   if(rev==revision&&(errors>0||limited))await Task.Delay(limited?(fast?55:170):900);
   }
  }
  [DllImport("user32.dll")]static extern bool SetProcessDPIAware();

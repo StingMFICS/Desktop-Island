@@ -15,7 +15,6 @@ internal sealed partial class Host {
   public static AndroidRelease Read(){
    try{
     string file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"PC-Dashboard.apk");
-
     byte[] data;
     using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
      if(stream.Length<4096||stream.Length>8388608)return null;

@@ -57,7 +57,7 @@ internal sealed partial class Island:Form{
   menu.Opening+=(s,e)=>{menuOpen=true;};
   Shown+=(s,e)=>{draw=true;};
  }
- public void Start(){var h=Handle;try{revealEvent=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\DesktopIslandReveal");}catch{} using(var gr=CreateGraphics())zoom=Math.Max(1f,gr.DpiX/96f);StartV3();SetupDownloads();tick.Start();Tick();if(!File.Exists(prefs)){if(on&&!full)Note("\uE9CE","Desktop Island",L.T("Нажми, чтобы открыть панель","Click to open the island"),"");until=Now+6500;Save();}}
+ public void Start(){var h=Handle;SetupTools(h);try{revealEvent=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\DesktopIslandReveal");}catch{} using(var gr=CreateGraphics())zoom=Math.Max(1f,gr.DpiX/96f);StartV3();SetupDownloads();tick.Start();Tick();if(!File.Exists(prefs)){if(on&&!full)Note("\uE9CE","Desktop Island",L.T("Нажми, чтобы открыть панель","Click to open the island"),"");until=Now+6500;Save();}}
  void ReadPrefs(){
   try{var v=File.ReadAllLines(prefs);on=v[0]=="1";thin=v[1]=="1";downloads=v[2]=="1";hover=v[3]=="1";side=Math.Min(1,Math.Max(-1,int.Parse(v[4])));if(v.Length>=8){skin=Math.Min(3,Math.Max(0,int.Parse(v[5])));opacity=Math.Min(100,Math.Max(40,int.Parse(v[6])));tint=v[7]=="1";ReadExtra(v);mediaPopup=v.Length>=15&&v[14]=="1";miniPlayer=v.Length<16||v[15]=="1";}}catch{}
  }
@@ -176,7 +176,7 @@ internal sealed partial class Island:Form{
    wasInside=true;awaitingMovement=false;hoverSince=now;leaveSince=0;
   }
   UpdateHover(inside,pt,now);
-  if(panel&&!menuOpen&&!sliding&&!adjusting&&!dragIn&&!sending&&held<0&&now-begin>270&&now-tabBegin>250){
+  if(panel&&!menuOpen&&!sliding&&!adjusting&&dragFan<0&&!dragIn&&!sending&&held<0&&now-begin>270&&now-tabBegin>250){
    if((GetAsyncKeyState(27)&0x8000)!=0||(!inside&&(GetAsyncKeyState(1)&0x8000)!=0)||(!inside&&!pinned&&leaveSince>0&&now-leaveSince>440)){panel=pinned=false;hoverSince=0;notice="";}
   }
   MoreUpdates();
@@ -222,14 +222,14 @@ internal sealed partial class Island:Form{
  bool Over(int x,int y,int w,int h){return mouseX>=x&&mouseX<x+w&&mouseY>=y&&mouseY<y+h;}
  void Local(MouseEventArgs e){mouseX=(int)(e.X/zoom)-10;mouseY=(int)(e.Y/zoom)-8;}
  void Adjust(){sound.Set((int)Math.Round((mouseX-57)*100.0/277));draw=true;}
- protected override void OnMouseMove(MouseEventArgs e){Local(e);if(sliding)Adjust();if(adjusting)SlideOpacity();TryDrag();if(panel)draw=true;}
+ protected override void OnMouseMove(MouseEventArgs e){Local(e);if(sliding)Adjust();if(adjusting)SlideOpacity();if(dragFan>=0){if((Control.MouseButtons&MouseButtons.Left)==0)dragFan=-1;else FanSlide();}TryDrag();if(panel)draw=true;}
  protected override void OnMouseWheel(MouseEventArgs e){
   int direction=Math.Sign(e.Delta);
   if(MoreWheel(direction))return;if(panel&&ShownBlock('D')&&mouseY>=BaseY-4&&mouseY<BaseY+RowCount*48&&devices.Count>4)scroll=(scroll+devices.Count-direction)%devices.Count;
   else if(sound.Volume>=0){sound.Set(sound.Volume+direction*2);Flash("volume",1450);}
   draw=true;
  }
- protected override void OnMouseUp(MouseEventArgs e){if(adjusting){adjusting=false;Save();}held=-1;sliding=false;Capture=false;}
+ protected override void OnMouseUp(MouseEventArgs e){if(adjusting){adjusting=false;Save();}held=-1;dragFan=-1;sliding=false;Capture=false;}
  protected override void OnMouseDown(MouseEventArgs e){
   Local(e);hoverSince=0;
   if(e.Button==MouseButtons.Right){ShowMenu();return;}
@@ -253,6 +253,9 @@ internal sealed partial class Island:Form{
  void ShowMenu(){
   while(menu.Items.Count>0){var old=menu.Items[0];menu.Items.RemoveAt(0);old.Dispose();}
   Item(L.T("Настройки Desktop Island…","Desktop Island settings…"),false,()=>OpenSettings());
+  CoolingProfiles.Shared.AddMenu(menu);
+  Item("Перевести текст"+(transKey?"    Ctrl+Alt+T":""),false,OpenTranslation);
+  Item("Открытые окна"+(winKey?"    Ctrl+Alt+W":""),false,WindowCards.Open);
   if(CanNight)Item(NightLabel,night,()=>NightSwitch());
   menu.Items.Add(new ToolStripSeparator());
   Item(L.T("Быстрый выбор темы","Quick theme picker"),false,()=>{panel=pinned=true;EnterTab(4);});

@@ -81,17 +81,17 @@ internal sealed partial class Host {
   }
   if(route!="/act")return new Result(403);
   if(input=="begin"){
-   if(showing!=null||pairWindow!=null||!InteractiveDesktop())return new Result(409);
+   if(editingFolders||showing!=null||pairWindow!=null||!InteractiveDesktop())return new Result(409);
    if(Visible)Hide();
    fromLaptop=true;viewerActive=now;
    if(!StartTrustedDesk(away)){fromLaptop=false;return new Result(409);}
    viewerSession=RandomValue(16);
-   return Json(new {id=viewerSession,seconds=ShareSeconds(),idleMinutes=IdleMinutes});
+   return Json(new {id=viewerSession,seconds=ShareSeconds(),idleMinutes=IdleMinutes,fastFrames=true});
   }
   if(!fromLaptop||input.Length<34||input[32]!=':'||!Equal(input.Substring(0,32),viewerSession))return new Result(403);
   string cmd=input.Substring(33);
   switch(cmd.Split('=')[0]){
-   case "live":case "wide":case "tap":case "righttap":case "scroll":case "paste":case "end":case "ping":
+   case "av":case "files":case "begin":case "part":case "live":case "wide":case "swift":case "point":case "tap":case "righttap":case "scroll":case "paste":case "end":case "ping":
    case "enter":case "esc":case "backspace":case "up":case "down":case "left":case "right":case "next":case "prev":case "tabkey":
     viewerActive=now;return Desk(cmd);
    default:return new Result(403);
@@ -100,19 +100,19 @@ internal sealed partial class Host {
  static readonly ImageCodecInfo jpgEncoder=ImageCodecInfo.GetImageEncoders().First(x=>x.FormatID==ImageFormat.Jpeg.Guid);
  Result ScreenJpeg(Rectangle area,string mode){
   if(DateTime.UtcNow<pictureAt)return new Result(429);
-  pictureAt=DateTime.UtcNow.AddMilliseconds(mode=="picture"?700:145);
+  pictureAt=DateTime.UtcNow.AddMilliseconds(mode=="picture"?700:mode=="wide"?86:50);
   using(var bmp=new Bitmap(area.Width,area.Height,PixelFormat.Format24bppRgb))
   using(var canvas=Graphics.FromImage(bmp))
   using(var ms=new MemoryStream()){
    canvas.CopyFromScreen(area.Location,Point.Empty,area.Size);
    var p=Cursor.Position;
    if(area.Contains(p))Cursors.Arrow.Draw(canvas,new Rectangle(p.X-area.X,p.Y-area.Y,24,24));
-   int max=mode=="wide"?1600:mode=="picture"?1120:1024;
+   int max=mode=="wide"?1600:mode=="picture"?1120:mode=="swift"?896:1024;
    double ratio=Math.Min(1.0,max/(double)Math.Max(bmp.Width,bmp.Height));
    using(var thumb=new Bitmap(Math.Max(1,(int)(bmp.Width*ratio)),Math.Max(1,(int)(bmp.Height*ratio)),PixelFormat.Format24bppRgb))
    using(var opts=new EncoderParameters(1)){
     using(var g=Graphics.FromImage(thumb)){g.DrawImage(bmp,0,0,thumb.Width,thumb.Height);}
-    opts.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,mode=="live"?53L:76L);
+    opts.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,mode=="swift"?46L:mode=="live"?53L:76L);
     thumb.Save(ms,jpgEncoder,opts);
    }
    if(!HasController()||ShareSeconds()<=0||!InteractiveDesktop())return new Result(403);

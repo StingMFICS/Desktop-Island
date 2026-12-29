@@ -93,12 +93,14 @@ final class Pc {
         boolean initial=path==null;
         URL url=new URL(pass!=null?pass.url+path:initial?"http://"+origin+"/identity":"https://"+origin+"/"+path);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
+        boolean reusable=pass!=null&&"act".equals(path)&&(body.startsWith("desk:av=")||"desk:swift".equals(body)||"desk:wide".equals(body)||"desk:live".equals(body));
+        boolean complete=false;
         try{
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
             conn.setConnectTimeout(pass==null?2200:5500);
             conn.setReadTimeout("apk".equals(path)?20000:(pass==null?4200:7000));
-            conn.setRequestProperty("Connection","close");
+            if(!reusable)conn.setRequestProperty("Connection","close");
             if(!initial){
                 HttpsURLConnection secure=(HttpsURLConnection)conn;
                 if(pass==null)secure.setSSLSocketFactory(factory);
@@ -120,8 +122,8 @@ final class Pc {
                     if(data.size()+n>limit)throw new IOException("Size");
                     data.write(buffer,0,n);
                 }
-                return data.toByteArray();
+                complete=true;return data.toByteArray();
             }
-        }finally{conn.disconnect();}
+        }finally{if(!complete||!reusable)conn.disconnect();}
     }
 }

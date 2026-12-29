@@ -6,13 +6,13 @@ using System.Linq;
 using System.Collections.Generic;
 namespace PeripheralBattery {
 internal sealed partial class Island {
- int ExpandedHeight{get{return tab==0?BlockY('!')+11:tab==2?(HasTemps?348:300):tab==1?372:tab==6?398:tab==5?384:356;}}
+ int ExpandedHeight{get{return tab==0?BlockY('!')+11:tab==2?(CoolingProfiles.Present?SystemFanY+FanBlockHeight+10:HasTemps?348:300):tab==1?372:tab==6?398:tab==7?516:tab==5?384:356;}}
  static readonly int[] edge={10,76,127,201,262,323,360,398};
  static string[] pages{get{return new string[]{L.T("Главная","Home"),L.T("Звук","Audio"),L.T("Система","System"),L.T("Файлы","Files"),L.T("Буфер","Clips")};}}
  void Panel(){
   for(int i=0;i<7;i++){
    if(!NavVisible(i))continue;
-   bool sel=i==(tab==6?2:tab==5?4:tab==4?-1:tab)||i==5&&night;
+   bool sel=i==(tab==7?returnTab:tab==6?2:tab==5?4:tab==4?-1:tab)||i==5&&night;
    int x=edge[i],w=edge[i+1]-x;
    if(sel||Over(x,10,w,36))Box(x+1,11,w-2,32,15,Color.FromArgb(sel?39:19,sel?Purple:Ink));
    if(i<5)TextAt(pages[i],x,27,w,12,sel?Purple:Soft,true,1);
@@ -22,7 +22,7 @@ internal sealed partial class Island {
   Line(20,52,388,52,Color.FromArgb(95,Soft),.7f);
   var state=g.Save();
   g.TranslateTransform(tabShift,0);
-  if(tab==0)Home();else if(tab==1)Outputs();else if(tab==2)Stats();else if(tab==3)Files();else if(tab==5)DrawClips();else if(tab==6)Graph();else Styles();
+  if(tab==0)Home();else if(tab==1)Outputs();else if(tab==2)Stats();else if(tab==3)Files();else if(tab==5)DrawClips();else if(tab==6)Graph();else if(tab==7)FloorEditor();else Styles();
   g.Restore(state);
  }
  void Heading(string t,string tag){
@@ -30,7 +30,7 @@ internal sealed partial class Island {
  }
  void Outputs(){
   int count=sound.CopyCount;
-  TextAt("Multi Audio",22,76,125,17,Ink,true);
+  TextAt(AudioKernel.Enabled?"Multi Audio  ·  Rust":"Multi Audio  ·  C#",18,76,127,13,Ink,true);
   if(count>0){
    Box(147,62,107,28,12,Color.FromArgb(Over(147,62,107,28)?55:30,Mint));
    TextAt(L.T("Стоп","Stop")+"  ·  "+count,148,76,105,12,Mint,true,1);
@@ -114,6 +114,7 @@ internal sealed partial class Island {
   TextAt(L.T("Отклик  ","Latency  ")+metrics.Delay,22,263,173,13,Ink,true);
   TextAt(L.T("Потери  ","Loss  ")+metrics.Loss,200,263,186,13,Ink,true,2);
   TextAt(L.T("DNS  ·  1.1.1.1   /   проб ","DNS  ·  1.1.1.1   /   samples ")+metrics.TotalSamples+L.T(" из 30"," of 30")+(metrics.Tunnel?L.T("   ·   через VPN","   ·   via VPN"):""),22,283,366,11,Soft);
+  if(CoolingProfiles.Present)CoolingBlock(SystemFanY);
   if(!HasTemps)return;
   Box(18,301,372,33,13,Color.FromArgb(Over(18,301,372,33)?43:22,Purple));
   TextAt(L.T("История температур","Temperature history"),32,317,239,14,Purple,true);
@@ -173,6 +174,7 @@ internal sealed partial class Island {
  void Home(){
   if(ShownBlock('P')){var saved=g.Save();g.TranslateTransform(0,BlockY('P'));HomeTop();g.Restore(saved);}
   if(ShownBlock('V'))VolumeBlock();
+  if(ShownBlock('F'))CoolingBlock(BlockY('F'));
   if(ShownBlock('H'))HappCard();
   if(ShownBlock('T')){
    int y=BlockY('T')+6;Box(18,y,372,42,14,Color.FromArgb(17,Blue));

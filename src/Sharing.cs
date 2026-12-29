@@ -86,14 +86,14 @@ internal sealed partial class Host {
 
  Form showing; Label shareTime;
  DateTime accessUntil,requestUntil,askAfter,pictureAt;
- bool approved,picking;
+ bool approved;
  string shareMessage="",fileLabel="";
  byte[] offered;
  MemoryStream incoming;
  int incomingSize;
  const int Limit=8*1024*1024;
  int ShareSeconds(){return approved?(int)SecondsLeft(accessUntil):showing!=null?-1:0;}
- void EndSharing(){
+ void EndSharing(){StopMedia();handles.Clear();
   fromLaptop=false;viewerSession="";pictureAt=DateTime.MinValue;
   approved=false;accessUntil=DateTime.MinValue;requestUntil=DateTime.MinValue;
   var f=showing;showing=null;
@@ -105,13 +105,13 @@ internal sealed partial class Host {
   if(e.Reason==SessionSwitchReason.SessionLock||e.Reason==SessionSwitchReason.ConsoleDisconnect||e.Reason==SessionSwitchReason.SessionLogoff)EndSharing();
  }
  bool RequestSharing(bool roaming){
-  if(showing!=null||pairWindow!=null||DateTime.UtcNow<askAfter||testing)return false;
+  if(editingFolders||showing!=null||pairWindow!=null||DateTime.UtcNow<askAfter||testing)return false;
   if(!HasPhone()||!InteractiveDesktop())return false;
   if(AutoDesk())return StartTrustedDesk(roaming);
   askAfter=DateTime.UtcNow.AddSeconds(35);
   requestUntil=DateTime.UtcNow.AddSeconds(45);shareMessage="";
   var f=new Form{Text="Desktop Island · Доступ с телефона",TopMost=true,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ClientSize=new Size(490,227),StartPosition=FormStartPosition.CenterScreen,BackColor=BackColor,ForeColor=Color.White,Font=Font};
-  var label=new Label{Bounds=new Rectangle(22,18,448,118),Text="Запрос с привязанного телефона "+(roaming?"через интернет":"из домашней сети")+".\n\nРазрешить видеть основной экран, управлять мышью и клавиатурой, обмениваться текстом и выбранными файлами? Отключение после 30 минут бездействия."};
+  var label=new Label{Bounds=new Rectangle(22,18,448,118),Text="Запрос с привязанного телефона "+(roaming?"через интернет":"из домашней сети")+".\n\nРазрешить видеть основной экран, управлять мышью и клавиатурой, обмениваться текстом, получать системный звук и файлы из общих папок? Отключение после 30 минут бездействия."};
   var yes=new Button{Text="Разрешить",Bounds=new Rectangle(22,160,230,44),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(51,66,61)};
   var no=new Button{Text="Отклонить",Bounds=new Rectangle(266,160,200,44),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(60,40,49)};
   showing=f;shareTime=label;
@@ -130,57 +130,38 @@ internal sealed partial class Host {
   if(!approved){if(SecondsLeft(requestUntil)==0)EndSharing();return;}
   int remain=ShareSeconds();
   if(!HasController()||!InteractiveDesktop()||remain<=0||showing==null||showing.IsDisposed||!showing.Visible||showing.WindowState==FormWindowState.Minimized){EndSharing();return;}
-  shareTime.Text=ControllerLabel()+" · "+(remain/60)+":"+(remain%60).ToString("00")+"\nДо отключения без действий";
+  shareTime.Text=(movie!=null&&movie.Alive()?(movie.Audio?"H.264 + звук":"H.264"):ControllerLabel())+" · "+(remain/60)+":"+(remain%60).ToString("00")+"\nДо отключения без действий";
  }
  [DllImport("user32.dll")]static extern void mouse_event(uint flags,uint dx,uint dy,int data,UIntPtr info);
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr info);
  static void PressSingle(byte key){keybd_event(key,0,0,UIntPtr.Zero);keybd_event(key,0,2,UIntPtr.Zero);}
  static void Chord(byte key){keybd_event(17,0,0,UIntPtr.Zero);PressSingle(key);keybd_event(17,0,2,UIntPtr.Zero);}
  static string Decode(string data){return Encoding.UTF8.GetString(Convert.FromBase64String(data));}
- void SelectFile(bool save){
-  picking=true;var f=showing;
-  BeginInvoke(new Action(()=>{
-   try{
-    if(f==null||f!=showing||ShareSeconds()<=0)return;
-    using(FileDialog dialog=save?(FileDialog)new SaveFileDialog{FileName="С телефона.bin",OverwritePrompt=true,Title="Куда сохранить файл с телефона?"}:new OpenFileDialog{Title="Выбери файл для передачи на телефон",CheckFileExists=true}){
-     if(dialog.ShowDialog(f)!=DialogResult.OK||ShareSeconds()<=0||f!=showing)return;
-     if(save){
-      if(incoming==null||incoming.Length!=incomingSize)return;
-      using(var stream=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write))incoming.WriteTo(stream);
-      shareMessage="Сохранено на ПК";incoming.Dispose();incoming=null;
-     }else{
-      using(var stream=File.OpenRead(dialog.FileName)){
-       if(stream.Length>Limit||stream.Length==0){shareMessage="Выбери файл до 8 МиБ";return;}
-       using(var ms=new MemoryStream()){stream.CopyTo(ms);offered=ms.ToArray();}
-      }
-      fileLabel=Path.GetFileName(dialog.FileName);shareMessage="Файл готов";
-     }
-    }
-   }catch{shareMessage="Ошибка файла. Выбери новое имя.";}finally{picking=false;}
-  }));
- }
  Result Desk(string input){
-  if(!approved||ShareSeconds()<=0||showing==null||!showing.Visible||testing)return new Result(403);
+  if(!approved||ShareSeconds()<=0||showing==null||!showing.Visible||showing.WindowState==FormWindowState.Minimized||testing)return new Result(403);
   if(!HasController()||!InteractiveDesktop()){EndSharing();return new Result(403);}
   if(input=="end"){EndSharing();return new Result(200);}
-  if(picking)return new Result(409);
+
   var parts=input.Split(new[]{'='},2);var op=parts[0];var arg=parts.Length==2?parts[1]:"";
   var area=Screen.PrimaryScreen.Bounds;
   try{
    int pos;
    switch(op){
-    case "picture":case "live":case "wide":return ScreenJpeg(area,op);
+    case "av":return MediaRequest(arg,area);
+    case "files":return SharedFiles(arg);
+    case "picture":case "swift":case "live":case "wide":StopMedia();return ScreenJpeg(area,op);
     case "ping":return Json(new {seconds=ShareSeconds()});
     case "enter":PressSingle(13);break;case "backspace":PressSingle(8);break;case "tabkey":PressSingle(9);break;
     case "left":PressSingle(37);break;case "up":PressSingle(38);break;case "right":PressSingle(39);break;case "down":PressSingle(40);break;
-    case "move":case "tap":case "righttap":{
+    case "point":case "move":case "tap":case "righttap":{
+     if(op=="point"&&!fromLaptop)return new Result(403);
      var pair=arg.Split(',');int x,y;if(pair.Length!=2||!int.TryParse(pair[0],out x)||!int.TryParse(pair[1],out y))return new Result(400);
      var point=Cursor.Position;
      if(op!="move"){
       if(x<0||x>10000||y<0||y>10000)return new Result(400);
       point=new Point(area.Left+(area.Width-1)*x/10000,area.Top+(area.Height-1)*y/10000);
      }else point.Offset(Math.Max(-600,Math.Min(600,x)),Math.Max(-600,Math.Min(600,y)));
-     Cursor.Position=point;if(op!="move"&&!showing.Bounds.Contains(point))mouse_event(op=="righttap"?24u:6u,0,0,0,UIntPtr.Zero);break;}
+     Cursor.Position=point;if((op=="tap"||op=="righttap")&&!showing.Bounds.Contains(point))mouse_event(op=="righttap"?24u:6u,0,0,0,UIntPtr.Zero);break;}
     case "click":if(!showing.Bounds.Contains(Cursor.Position))mouse_event(arg=="right"?24u:6u,0,0,0,UIntPtr.Zero);break;
     case "scroll":mouse_event(2048,0,0,arg=="up"?120:-120,UIntPtr.Zero);break;
     case "prev":PressSingle(33);break;case "next":PressSingle(34);break;case "start":PressSingle(116);break;
@@ -189,10 +170,6 @@ internal sealed partial class Host {
      string value=Decode(arg);if(value.Length==0||value.Length>12000)return new Result(400);
      Clipboard.SetText(value);if(op=="paste")Chord(86);break;}
     case "clip":TouchControl();return Json(new {text=new string(Clipboard.GetText().Take(12000).ToArray())});
-    case "pick":offered=null;fileLabel="";SelectFile(false);break;
-    case "get":
-     if(offered==null||!int.TryParse(arg,out pos)||pos<0||pos>=offered.Length)return new Result(400);
-     return new Result(200,offered.Skip(pos).Take(65536).ToArray(),"application/octet-stream");
     case "begin":
      if(!int.TryParse(arg,out pos)||pos<1||pos>Limit)return new Result(400);
      if(incoming!=null)incoming.Dispose();incomingSize=pos;incoming=new MemoryStream();shareMessage="Приём на ПК";break;
@@ -201,7 +178,7 @@ internal sealed partial class Host {
      if(incoming==null||split<1||!int.TryParse(arg.Substring(0,split),out pos)||pos!=incoming.Length)return new Result(409);
      byte[] block=Convert.FromBase64String(arg.Substring(split+1));if(incoming.Length+block.Length>incomingSize)return new Result(400);
      incoming.Write(block,0,block.Length);break;}
-    case "save":if(incoming==null||incoming.Length!=incomingSize)return new Result(409);SelectFile(true);break;
+
     default:return new Result(404);
    }
    TouchControl();

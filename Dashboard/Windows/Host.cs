@@ -90,13 +90,11 @@ internal sealed partial class Host:Form {
   hint.Text=shown?"Код действует ещё "+left.ToString(@"mm\:ss")+"   ·   По одному входу для каждого адреса":"Нажми «Новый код» для подключения";
   status.Text=(DateTime.UtcNow-active).TotalSeconds<8?"●   Телефон подключён":sessions.Any(x=>x!="")?"●   Пульт готов":"●   Ожидаю подключения";
   if(!local)status.Text="Локальный IP недоступен";
-  linkState.Text=linked?"Туннель активен":relay==null?"Туннель выключен":"Подключаю туннель…";
-  tunnel.Text=tid==""?"Настроить туннель":relay==null?"Запустить туннель":"Отключить туннель";
- }
- void StopRelay(){
-  ClearGrant();var p=relay;relay=null;linked=false;remote="";copyRemote.Enabled=false;
-  if(remotePic.Image!=null){remotePic.Image.Dispose();remotePic.Image=null;}if(p==null)return;
-  try{if(!p.HasExited){p.Kill();p.WaitForExit(2000);}}catch{}finally{p.Dispose();}
+  linkState.Text=TunnelLabel();
+  linkState.ForeColor=SignInRequired||missingClient?C(0xffc383):linked?C(0xbdfb77):C(0xa6b1c6);
+  copyRemote.Text=SignInRequired?"Войти в Dev Tunnels…":"Скопировать адрес";
+  copyRemote.Enabled=browserLogin==null&&(SignInRequired||linked);
+  tunnel.Text=tid==""?"Настроить туннель":!recovery.Wanted?"Запустить туннель":relay==null?"Остановить повторы":"Отключить туннель";
  }
  static Color C(int c){return Color.FromArgb(unchecked((int)0xff000000)|c);}
  Label TextBoxAt(string value,int x,int y,int w,int h,int size,int color,bool strong=false,bool center=false){
@@ -111,15 +109,19 @@ internal sealed partial class Host:Form {
   var box=new PictureBox{Bounds=new Rectangle(x+27,147,205,205),SizeMode=PictureBoxSizeMode.Zoom,BackColor=C(0x1c212b)};
   Controls.Add(box);
   var l=TextBoxAt(home?lan:"",x,360,260,29,14,0xa6b1c6,false,true);
-  var b=Btn(home?"Скопировать IP":"Скопировать адрес",x+27,399,205,()=>{try{Clipboard.SetText(home?ip:"https://"+remote+"/");}catch{}});
+  var b=Btn(home?"Скопировать IP":"Скопировать адрес",x+27,399,205,()=>{
+   if(!home&&SignInRequired){RequestSignIn();return;}
+   if(!home&&!linked)return;
+   try{Clipboard.SetText(home?ip:"https://"+remote+"/");}catch{}
+  });
   b.Height=32;b.Enabled=home&&ip!="";
-  if(home){if(ip!="")box.Image=Generate("pcdashboard://connect?ip="+ip);}
+  if(home){homePic=box;homeAddress=l;copyHome=b;if(ip!="")box.Image=Generate("pcdashboard://connect?ip="+ip);}
   else{remotePic=box;linkState=l;copyRemote=b;}
  }
  internal static void ResolveResources(){
   AppDomain.CurrentDomain.AssemblyResolve+=(s,args)=>new AssemblyName(args.Name).Name=="QRCoder"?Assembly.Load(Resource("QRCoder.dll")):null;
  }
- internal string Connection{get{return !local?L.T("Нет домашней сети","LAN unavailable"):linked?L.T("Домашняя сеть и интернет","Home network and internet"):L.T("Домашняя сеть","Home network");}}
+ internal string Connection{get{return InternetState;}}
  internal Host(bool test,Bridge shared){
   bridge=shared;
   testing=test;LoadConfig();Text="PC Dashboard";
@@ -132,7 +134,7 @@ internal sealed partial class Host:Form {
   TextBoxAt("PC Dashboard",28,16,311,44,28,0xf7fbff,true);
   status=TextBoxAt("",342,22,242,36,14,0xbdfb77,true);
 #if UNIFIED
-  Btn("Доверенные устройства",28,55,307,DevicesPanel);
+  Btn("Устройства",28,55,150,DevicesPanel);Btn("Папки",185,55,150,FolderPanel);
   Btn("Ноутбук",349,55,118,LaptopPair);
 #endif
   Btn("Сеть",477,55,98,Preferences);
@@ -170,7 +172,7 @@ internal sealed partial class Host:Form {
    PulsePlus();
 #endif
    if(show!=null&&show.WaitOne(0))Display();
-   if(relay!=null&&relay.HasExited){StopRelay();if(Visible)linkState.Text="Проверь вход в Dev Tunnels";}
+   RetryLocal();PulseRelay();
    if(Visible)UpdateStatus();
    if((DateTime.UtcNow-active).TotalSeconds<10)bridge.Tick();
   };
@@ -204,7 +206,9 @@ internal sealed partial class Host:Form {
  }
 
  void Bind(IPAddress address){
-  var server=new TcpListener(address,port);server.ExclusiveAddressUse=true;server.Start(12);endpoints.Add(server);
+  var server=new TcpListener(address,port);server.ExclusiveAddressUse=true;
+  try{TunnelOwner.PrivateSocket(server.Server);server.Start(12);endpoints.Add(server);}
+  catch{server.Stop();throw;}
   Task.Run(async delegate{
    while(true){
     TcpClient client;
@@ -215,11 +219,11 @@ internal sealed partial class Host:Form {
   });
  }
  sealed class Result{
-  internal int status;internal byte[] data;internal string type;
+  internal Func<Result> wait;internal int status;internal byte[] data;internal string type;
   public Result(int n,string body="{}"):this(n,Encoding.UTF8.GetBytes(body),"application/json; charset=utf-8"){}
   public Result(int n,byte[] buf,string content){status=n;data=buf;type=content;}
  }
- static void Write(Stream ns,Result result){
+ static void Write(Stream ns,Result result){if(result.wait!=null)result=result.wait();
   string name=result.status==200?"OK":"Denied";
   string headers="HTTP/1.1 "+result.status+" "+name+"\r\nConnection: close\r\nContent-Type: "+result.type+"\r\nContent-Length: "+result.data.Length+"\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'\r\n\r\n";
   var bytes=Encoding.ASCII.GetBytes(headers);ns.Write(bytes,0,bytes.Length);ns.Write(result.data,0,result.data.Length);
@@ -325,7 +329,7 @@ internal sealed partial class Host:Form {
      var fields=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
      foreach(string line in lines.Skip(1)){
       int p=line.IndexOf(':');if(p<=0)return;string k=line.Substring(0,p);
-      if(k.Trim()!=k||fields.ContainsKey(k))return;
+      if(fields.ContainsKey(k)&&(k.ToLowerInvariant()=="content-length"||k.ToLowerInvariant()=="host"))return;
       fields[k]=line.Substring(p+1).Trim();
      }
      Func<string,string> field=k=>fields.ContainsKey(k)?fields[k]:"";

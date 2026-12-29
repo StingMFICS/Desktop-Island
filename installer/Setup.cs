@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Threading;
 using Microsoft.Win32;
 
-[assembly:AssemblyVersion("5.7.0.0")]
+[assembly:AssemblyVersion("6.0.5.0")]
 [assembly:AssemblyProduct("Desktop Island Setup")]
 internal sealed class Setup:Form {
  const string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DesktopIsland";
@@ -46,7 +46,7 @@ internal sealed class Setup:Form {
   dynamic shortcut=shell.CreateShortcut(Link);
   shortcut.TargetPath=App;shortcut.WorkingDirectory=home;shortcut.IconLocation=App+",0";shortcut.Save();
   using(var k=Registry.CurrentUser.CreateSubKey(key)){
-   k.SetValue("DisplayName","Desktop Island");k.SetValue("DisplayVersion","5.7.0");
+   k.SetValue("DisplayName","Desktop Island");k.SetValue("DisplayVersion","6.0.5");
    k.SetValue("InstallLocation",home);k.SetValue("DisplayIcon",App);
    k.SetValue("UninstallString",Quote(SetupFile)+" --remove");
    k.SetValue("NoModify",1);k.SetValue("NoRepair",1);
@@ -75,12 +75,12 @@ internal sealed class Setup:Form {
   if(Directory.Exists(home)&&Directory.GetFileSystemEntries(home).Length==0)Directory.Delete(home);
  }
  Setup(){
-  Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Desktop Island 5.7.0";
+  Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Desktop Island 6.0.5";
   FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   ClientSize=new Size(530,328);BackColor=Color.FromArgb(23,23,36);ForeColor=Color.White;
   Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
   var accent=Color.FromArgb(206,175,255);
-  Controls.Add(new Label{Bounds=new Rectangle(28,26,470,50),Text="Desktop Island    5.7.0",Font=new Font("Segoe UI Semibold",28,GraphicsUnit.Pixel),ForeColor=accent});
+  Controls.Add(new Label{Bounds=new Rectangle(28,26,470,50),Text="Desktop Island    6.0.5",Font=new Font("Segoe UI Semibold",28,GraphicsUnit.Pixel),ForeColor=accent});
   Controls.Add(new Label{Bounds=new Rectangle(30,93,461,68),Text=T("Установка для текущего пользователя. Ярлык появится в меню «Пуск».","Install for this user. A shortcut will appear in the Start menu.")});
   Controls.Add(new Label{Bounds=new Rectangle(30,165,466,75),Text=home,ForeColor=Color.LightSteelBlue,UseMnemonic=false});
   var btn=new Button{Bounds=new Rectangle(30,245,470,49),Text=T("Установить и открыть","Install and open"),ForeColor=BackColor,BackColor=accent,FlatStyle=FlatStyle.Flat};

@@ -132,8 +132,8 @@ public final class Main extends Activity {
     }
     void post(Runnable action){ui.post(()->{if(!isFinishing()&&!isDestroyed())action.run();});}
     @Override protected void onResume(){super.onResume();visible=true;retryHome=0;poll(null);}
-    @Override protected void onPause(){visible=false;hub.desk.live.pause();ui.removeCallbacks(again);super.onPause();}
-    @Override protected void onDestroy(){hub.destroy();hub.desk.live.frames.shutdownNow();ui.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onPause(){visible=false;hub.desk.dropQueued();hub.desk.stopMovie();hub.desk.live.pause();ui.removeCallbacks(again);super.onPause();}
+    @Override protected void onDestroy(){hub.destroy();hub.desk.commands.shutdownNow();hub.desk.live.frames.shutdownNow();ui.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         hub.result(request,result,data);

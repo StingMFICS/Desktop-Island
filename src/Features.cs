@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 namespace PeripheralBattery {
 internal sealed partial class Island {
- const string blocks="PVHDT";
+ const string blocks="PVFHDT";
  string order=blocks,hidden="T";
  bool bounce=true,recording=true;
  long tabBegin=-1000;int tabDirection;float tabShift;
@@ -15,8 +15,9 @@ internal sealed partial class Island {
   double phase=t*8.6;
   return (float)(1-Math.Exp(-7*t)*(Math.Cos(phase)+7/8.6*Math.Sin(phase)));
  }
- static string TitleOf(char c){return new[]{L.T("Плеер и аудиовыход","Player and audio output"),L.T("Громкость","Volume"),"Happ VPN",L.T("Заряд устройств","Device batteries"),L.T("Температуры CPU и GPU","CPU and GPU temperatures")}[blocks.IndexOf(c)];}
+ static string TitleOf(char c){return new[]{L.T("Плеер и аудиовыход","Player and audio output"),L.T("Громкость","Volume"),L.T("Охлаждение и подсветка","Cooling and lighting"),"Happ VPN",L.T("Заряд устройств","Device batteries"),L.T("Температуры CPU и GPU","CPU and GPU temperatures")}[blocks.IndexOf(c)];}
  bool Available(char id){
+  if(id=='F')return CoolingProfiles.Present;
   if(id=='T')return HasTemps;
   if(id=='H')return Hardware.Happ;
   if(id=='D')return devices.Count>0;
@@ -32,7 +33,7 @@ internal sealed partial class Island {
   foreach(char c in order){
    if(!ShownBlock(c))continue;
    if(c==id)return y;
-   y+=c=='P'?(Media?148:76):c=='V'?44:c=='H'?70:c=='D'?Math.Max(47,RowCount*48+9):54;
+   y+=c=='P'?(Media?148:76):c=='V'?44:c=='F'?FanBlockHeight:c=='H'?70:c=='D'?Math.Max(47,RowCount*48+9):54;
   }
   return id=='!'?y:-2000;
  }
@@ -49,6 +50,7 @@ internal sealed partial class Island {
  void ReadExtra(string[] v){
   if(v.Length<14)return;
   if(v[8].Length==blocks.Length&&blocks.All(c=>v[8].Contains(c)))order=v[8];
+  else if(v[8].Length==5&&"PVHDT".All(c=>v[8].Contains(c)))order=v[8].Insert(v[8].IndexOf('V')+1,"F");
   if(v[9].Length<blocks.Length&&v[9].All(c=>blocks.Contains(c)))hidden=v[9];
   bounce=v[10]=="1";recording=v[11]=="1";
   int n;
@@ -57,12 +59,14 @@ internal sealed partial class Island {
  }
  System.Threading.EventWaitHandle settingsEvent;
  void StartV3(){
+  CoolingTray.Start(this);
   try{settingsEvent=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\DesktopIslandSettings");}catch{}
   ResumeNight();
   samples.Interval=5000;samples.Tick+=(s,e)=>Collect();
   if(recording){metrics.Sensors();samples.Start();}
  }
  void DisposeV3(){
+  CoolingTray.End(this);
   if(settingsEvent!=null)settingsEvent.Dispose();
   if(options!=null&&!options.IsDisposed)options.Dispose();
   ClearClips();samples.Dispose();

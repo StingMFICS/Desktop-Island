@@ -50,6 +50,38 @@ internal sealed partial class WakeLease {
   return b.Length==4&&(b[0]==10||b[0]==172&&b[1]>=16&&b[1]<=31||b[0]==192&&b[1]==168);
  }
  static void Require(bool good){if(!good)throw new InvalidOperationException();}
+ // Observe the existing lease BEFORE the first renewal would erase the evidence.
+ // No second router request. Only classifications, elapsed times and a UTC timestamp.
+ volatile string initialRule="";
+ bool inspected;
+ [DllImport("kernel32.dll",EntryPoint="GetTickCount64")]static extern ulong UptimeMs();
+ void InspectInitialRule(XmlElement entry,string external){
+  if(inspected)return;
+  try{
+   long now=Epoch(),remaining;
+   string state=entry==null?"missing":!Mine(entry)?"other":entry["NewEnabled"].InnerText!="1"?"disabled":"owned";
+   string ttl=entry!=null&&long.TryParse(entry["NewLeaseDuration"].InnerText,out remaining)?remaining.ToString():"unknown";
+   string wan="unknown",cached="unknown",samePort="unknown";
+   if(File.Exists(cache)){
+    var fields=File.ReadAllText(cache).Trim().Split('|');long last;
+    if(fields.Length==3&&long.TryParse(fields[2],out last)){
+     wan=fields[0]==external?"same":"changed";cached=(last-now).ToString();
+     samePort=fields[1]==port?"same":"changed";
+    }
+   }
+   initialRule=state=="owned"?L.T("проброс был активен","mapping was active"):
+    state=="missing"?L.T("проброс отсутствовал","no mapping"):
+    state=="disabled"?L.T("проброс был выключен","mapping was disabled"):L.T("другое правило","other mapping");
+   if(wan=="changed")initialRule+=L.T(" · WAN изменился"," · WAN changed");
+   string row=DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ",System.Globalization.CultureInfo.InvariantCulture)+
+    " uptime_s="+(UptimeMs()/1000)+" mapping="+state+" router_s="+ttl+" cached_s="+cached+" wan="+wan+" port="+samePort;
+   string path=Path.Combine(Path.GetDirectoryName(cache),"wake-start.log");
+   var file=new FileInfo(path);
+   string[] old=file.Exists&&file.Length<8192?File.ReadAllLines(path):new string[0];
+   File.WriteAllLines(path,old.Skip(Math.Max(0,old.Length-15)).Concat(new[]{row}),new UTF8Encoding(false));
+   inspected=true;
+  }catch{} // A logging error must never block sending or renewing a wake request.
+ }
  void Home(string bound){
   var fields=File.ReadAllText(config).Trim().Split('|');
   int p;Require(fields.Length==4);
@@ -111,6 +143,7 @@ internal sealed partial class WakeLease {
   Require(bytes.Length==4&&!Private(bytes)&&bytes[0]>0&&bytes[0]<224&&!IPAddress.IsLoopback(addr)&&
    !(bytes[0]==100&&bytes[1]>=64&&bytes[1]<=127)&&!(bytes[0]==169&&bytes[1]==254));
   var old=Find();
+  InspectInitialRule(old,wan);
   if(old!=null&&!Mine(old)){Withdraw();status=L.T("Порт занят на роутере","Router port is busy");return;}
   if(IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e=>e.Port==int.Parse(port))){
    Withdraw();if(old!=null)Remove();status=L.T("Порт занят на ПК","PC port is busy");return;
@@ -165,6 +198,7 @@ internal sealed partial class WakeLease {
   if(!Configured)return;
   var sub=new ToolStripMenuItem(L.T("Пробуждение через интернет","Wake over Internet"));
   sub.DropDownItems.Add(new ToolStripMenuItem(status){Enabled=false});
+  if(Enabled&&initialRule!="")sub.DropDownItems.Add(new ToolStripMenuItem(L.T("При запуске · ","At startup · ")+initialRule){Enabled=false});
   if(Enabled)sub.DropDownItems.Add(new ToolStripMenuItem(L.T("Каждые 6 ч и перед выключением","Every 6 h and before shutdown")){Enabled=false});
   sub.DropDownItems.Add(L.T("Продлить на 24 часа","Renew for 24 hours"),null,(s,e)=>Run(ip,true));
   if(Enabled)sub.DropDownItems.Add(L.T("Отключить и убрать проброс","Disable and remove mapping"),null,(s,e)=>Run(ip,false));
@@ -179,7 +213,7 @@ internal sealed partial class WakeLease {
 }
 internal sealed partial class Host {
  readonly WakeLease wake=new WakeLease(folder);
- internal void InitWake(){if(!testing&&wake.Enabled)wake.Run(ip,null);}
+ internal void InitWake(){if(!testing&&ip!=""&&wake.Enabled)wake.Run(ip,null);}
  // This hidden top-level window is created even when the tray is collapsed.
  protected override void WndProc(ref Message msg){
   if(!testing&&ready&&wake!=null){

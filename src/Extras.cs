@@ -117,7 +117,8 @@ internal sealed partial class Island {
   tabDirection=Math.Sign(t-tab);if(t==5)LoadClips();
   tab=t;draw=true;held=-1;adjusting=sliding=false;feedback="";
   if(tab==1){outputs=AudioRows();outputScroll=0;lastOutputs=Now;}
-  if(tab==2||tab==0)lastStats=-5000;
+  if(tab==2||tab==0||tab==7)lastStats=-5000;
+  dragFan=-1;
   Choose();
   if(tabDirection!=0&&bounce){tabBegin=Now;frame.Start();}
  }
@@ -125,7 +126,7 @@ internal sealed partial class Island {
   if(player.Art!=lastArt){lastArt=player.Art;accent=Palette(lastArt);draw=true;}
   if(tab!=5||!panel){if(clipOpen)ClearClips();}
   if(!panel){tab=0;adjusting=false;return;}
-  if(tab==0||tab==2){if(Now-lastStats>=1000){if(tab==0){if(ShownBlock('H'))metrics.UpdateVpn();if(hidden.IndexOf('T')<0)metrics.Sensors();}else metrics.Update();lastStats=Now;draw=true;}}
+  if(tab==0||tab==2||tab==7){if(Now-lastStats>=1000){if(tab==0){if(ShownBlock('H'))metrics.UpdateVpn();if(hidden.IndexOf('T')<0||ShownBlock('F'))metrics.Sensors();}else if(tab==7)metrics.Sensors();else metrics.Update();lastStats=Now;draw=true;}}
   if(tab==1&&sound.CopyCount>0)draw=true;
   if(tab==1&&Now-lastOutputs>=300){outputs=AudioRows();outputScroll=Math.Min(outputScroll,Math.Max(0,outputs.Length-6));lastOutputs=Now;draw=true;}
   if(feedback!=""&&Now>feedbackEnd){feedback="";draw=true;}
@@ -140,8 +141,11 @@ internal sealed partial class Island {
   }
   if(tab==5){ClickClip();return true;}
   if(tab==6){if(mouseY<98)EnterTab(2);else if(!recording)OpenSettings(3);else if(mouseY>=340){historyMinutes=historyMinutes==60?10:60;draw=true;}return true;}
-  if(tab==2&&HasTemps&&(mouseY>=299||Over(19,99,247,71))){EnterTab(6);return true;}
+  if(tab==7){FloorClick();return true;}
+  if(tab==2&&CoolingProfiles.Present&&CoolingClick(SystemFanY))return true;
+  if(tab==2&&HasTemps&&(Over(18,299,372,37)||Over(19,99,247,71))){EnterTab(6);return true;}
   if(tab==0){
+   if(ShownBlock('F')&&CoolingClick(BlockY('F')))return true;
    if(Hardware.Audio&&Over(12,BlockY('P')+7,Media?68:375,71)){EnterTab(1);return true;}
    if(Over(18,BlockY('T'),372,54)){EnterTab(6);return true;}
    return false;
@@ -208,6 +212,7 @@ internal sealed partial class Island {
  }
  bool MoreWheel(int d){
   if(!panel||tab==0)return false;
+  if(tab==7){if(Over(18,101,372,85))FanChange(0,d*5);if(Over(18,194,372,85))FanChange(1,d*5);return true;}
   if(tab==5)clipScroll=Math.Max(0,Math.Min(Math.Max(0,clips.Count-5),clipScroll-d));
   if(tab==1&&AdjustCopy(d))return true;
   if(tab==1)outputScroll=Math.Max(0,Math.Min(Math.Max(0,outputs.Length-6),outputScroll-d));

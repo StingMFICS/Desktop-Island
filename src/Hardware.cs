@@ -130,6 +130,31 @@ internal static class DeepCool {
   IntPtr ctx,sock;
   DateTime retry;
   int misses;
+  internal int[] Cooling;
+  internal static int[] FanReadings(string frame){
+   // Consume only the tachometers from the same bounded, verified local sensor stream.
+   try{
+    int start=frame.IndexOf('{'),end=frame.LastIndexOf('}');
+    if(start<0||end<=start||end-start>65536)return null;
+    var parser=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=65536,RecursionLimit=30};
+    var data=parser.DeserializeObject(frame.Substring(start,end-start+1)) as Dictionary<string,object>;
+    object board,fan;
+    if(data==null||!data.TryGetValue("mainboard",out board))return null;
+    var mb=board as Dictionary<string,object>;
+    if(mb==null||!mb.TryGetValue("fan",out fan))return null;
+    var speeds=fan as Dictionary<string,object>;
+    if(speeds==null)return null;
+    var names=new[]{"CPU","System 1","System 2","System 4"};
+    int[] values={-1,-1,-1,-1};
+    for(int i=0;i<names.Length;i++){
+     object value;
+     if(!speeds.TryGetValue(names[i],out value)||value==null||value is bool)continue;
+     int rpm=Convert.ToInt32(value,System.Globalization.CultureInfo.InvariantCulture);
+     if(rpm>=0&&rpm<=12000)values[i]=rpm;
+    }
+    return values;
+   }catch{return null;}
+  }
   static readonly Regex CpuTemp=new Regex("\"cpu\"\\s*:\\s*\\{[^}]*?\"temperature\"\\s*:\\s*([0-9]+)");
   bool Connect(){
    string url=File.ReadAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"DeepCool","port.json"));
@@ -146,7 +171,9 @@ internal static class DeepCool {
     if(sock!=IntPtr.Zero||Connect()){
      int n=Read(sock,buf,(UIntPtr)buf.Length,0);
      if(n>0&&n<=buf.Length){
-      var m=CpuTemp.Match(System.Text.Encoding.UTF8.GetString(buf,0,n));int t;
+      var text=System.Text.Encoding.UTF8.GetString(buf,0,n);
+      var m=CpuTemp.Match(text);int t;
+      Cooling=FanReadings(text);
       if(m.Success&&int.TryParse(m.Groups[1].Value,out t)&&t>0&&t<130){misses=0;return t;}
      }
      if(++misses<5)return -1;

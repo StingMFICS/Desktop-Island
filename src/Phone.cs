@@ -7,6 +7,13 @@ internal sealed partial class Island {
  Host phone;
  System.Threading.Mutex phoneLock;
  string phoneError="";
+ internal bool NeedsTunnelLogin{get{return phone!=null&&phone.SignInRequired;}}
+ internal void PhoneStateChanged(Host sender,bool warn){
+  if(phone!=sender||IsDisposed||Disposing)return;
+  if(options!=null&&!options.IsDisposed&&options.section==7)options.UpdatePhoneLabels();
+  if(warn)Note("\uE774","Dashboard",L.T("Войди в Dev Tunnels на ПК","Sign in to Dev Tunnels on PC"),"");
+  if(SettingsChanged!=null)SettingsChanged();
+ }
  internal void StartPhone(){
   if(!Config.Phone||phone!=null)return;
   phoneError="";
@@ -49,6 +56,7 @@ internal sealed partial class Island {
   var host=phone;phone=null;
   if(host!=null)host.Dispose();
   if(phoneLock!=null){phoneLock.Dispose();phoneLock=null;}
+  if(!IsDisposed&&!Disposing&&SettingsChanged!=null)SettingsChanged();
  }
  internal void OpenPhone(){
   if(!Config.Phone){OpenSettings(7);return;}

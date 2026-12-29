@@ -628,7 +628,11 @@ namespace PeripheralBattery
             foreach (var device in connected)
                 menu.Items.Add(new ToolStripMenuItem(device.Label + "   " + device.Battery.Display) { Enabled = false });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(L.T("Пульт телефона · Dashboard","Phone remote · Dashboard"),null,(s,e)=>island.OpenPhone());island.AddWakeMenu(menu);
+            tray.Text=island.NeedsTunnelLogin?L.T("Dashboard · нужен вход в Dev Tunnels","Dashboard · sign in to Dev Tunnels"):"Desktop Island";
+            menu.Items.Add(island.NeedsTunnelLogin?L.T("Dashboard · войти в Dev Tunnels…","Dashboard · sign in to Dev Tunnels…"):L.T("Пульт телефона · Dashboard","Phone remote · Dashboard"),null,(s,e)=>island.OpenPhone());island.AddWakeMenu(menu);
+            menu.Items.Add("Перевести текст…",null,(s,e)=>island.OpenTranslation());
+            CoolingProfiles.Shared.AddMenu(menu);
+            menu.Items.Add("Открытые окна…",null,(s,e)=>WindowCards.Open());
             menu.Items.Add(L.T("Настройки Desktop Island…","Desktop Island settings…"),null,(s,e)=>island.OpenSettings());
             if(island.CanNight)menu.Items.Add(island.NightLabel,null,(s,e)=>island.NightSwitch());
             menu.Items.Add(L.T("Развернуть островок","Expand island"),null,(s,e)=>island.Reveal()); menu.Items.Add(island.Active?L.T("Скрыть островок","Hide island"):L.T("Показать островок","Show island"),null,(s,e)=>island.Toggle());menu.Items.Add(desktop.Visible ? L.T("Скрыть виджет","Hide widget") : L.T("Показать виджет","Show widget"), null, (sender, args) => ToggleDesktop());
@@ -707,6 +711,7 @@ namespace PeripheralBattery
                 }
                 try{Config.Save();}catch{MessageBox.Show("Cannot write settings.","Desktop Island");return;}
                 Host.ResolveResources();
+                if(Array.IndexOf(args,"--rust-trial")>=0)AudioKernel.Enabled=AudioKernel.Available;
                 Application.Run(new TrayMonitor());
             }
         }

@@ -206,21 +206,8 @@ internal sealed partial class Sound {
        int correction=0;
        if(n>128 && count>n+1 && count+pad>reserve+rate/50)correction=1;
        if(n>128 && count>n && count+pad<reserve-rate/70 && delay>=20)correction=-1;
-       for(int j=0;j<n;j++){
-        gain+=Math.Max(-.001f,Math.Min(.001f,goal-gain));
-        for(int ch=0;ch<2;ch++){
-         float sample=fifo[head*2+ch]*gain;
-         if(correction!=0){
-          float t=(float)j/n;
-          sample+=(fifo[((head+correction+rate)%rate)*2+ch]*gain-sample)*t;
-         }
-         if(float.IsNaN(sample)||float.IsInfinity(sample))sample=0;
-         high=Math.Max(high,Math.Abs(sample));
-         block[j*2+ch]=Math.Min(1,Math.Max(-1,sample));
-        }
-        head=(head+1)%rate;
-       }
-       head=(head+correction+rate)%rate;count-=n+correction;
+       high=AudioKernel.Process(fifo,block,head,n,correction,goal,ref gain);
+       head=(head+n+correction+rate)%rate;count-=n+correction;
        IntPtr dest;render.Write((uint)n,out dest);
        try{Marshal.Copy(block,0,dest,n*2);}finally{render.Done((uint)n,0);}
        float nextPeak=Math.Max(high,Peak*.85f);Peak=nextPeak>.00001f?nextPeak:0;

@@ -100,7 +100,7 @@ internal sealed partial class Island {
    for(int i=0;i<names.Length;i++){
     int j=i;tabs[i]=ButtonAt(nav,names[i],12,101+50*j,178,44,()=>Page(j),1);tabs[i].icon=symbols[i];
    }
-   LabelAt(nav,L.T("Версия 5.7.0","Version 5.7.0"),23,462,155,32,small,Soft);
+   LabelAt(nav,L.T("Версия 6.0.5","Version 6.0.5"),23,462,155,32,small,Soft);
    Reflow();Page(0);
   }
   protected override void Dispose(bool disposing){
@@ -136,6 +136,16 @@ internal sealed partial class Island {
     if(show)tabs[i].Top=88+46*n++;
    }
   }
+  Label phoneConnection,phoneHint;
+  public void UpdatePhoneLabels(){
+   if(section!=7||phoneConnection==null||phoneConnection.IsDisposed||phoneHint==null||phoneHint.IsDisposed)return;
+   bool login=a.NeedsTunnelLogin;
+   phoneConnection.ForeColor=login?C(0xffc383):a.phone==null?Soft:Mint;
+   phoneConnection.Text=a.phone!=null?a.phone.Connection:Config.Phone?L.T("Пульт недоступен","Remote unavailable"):L.T("Пульт выключен","Remote off");
+   phoneHint.Text=a.phoneError!=""?a.phoneError:login?
+    L.T("Открой «Подключить телефон» → «Войти в Dev Tunnels» и выбери прежний аккаунт. Если ключ телефона истёк, открой Dashboard в домашней сети.","Open Pair phone, sign in to Dev Tunnels with the original account, then open Dashboard on home Wi-Fi if the phone key expired."):
+    L.T("В окне подключения есть QR-коды, адрес компьютера и настройки сети. Для входа из приложения выбери код «Приложение».","The pairing window shows QR codes, the PC address and network settings. Use the app code for Android.");
+  }
   public void Page(int id){
    section=id;body.SuspendLayout();
    while(body.Controls.Count>0)body.Controls[0].Dispose();
@@ -155,15 +165,15 @@ internal sealed partial class Island {
    }else if(id==1){
     Hint(L.T("Включай нужные блоки и меняй их порядок стрелками.","Choose blocks and use the arrows to arrange them."),61);
     for(int i=0;i<blocks.Length;i++){
-     char c=a.order[i];int y=105+i*60;
+     char c=a.order[i];int y=93+i*50;
      Key row=null;
-     row=ButtonAt(body,TitleOf(c),0,y,412,50,()=>{
+     row=ButtonAt(body,TitleOf(c),0,y,412,46,()=>{
       if(a.EnableBlock(c,!row.active)){row.active=!row.active;row.Invalidate();}
       else row.AccessibleDescription=L.T("Оставь хотя бы один блок","Keep at least one block");
      },3);
      row.active=!a.hidden.Contains(c);
-     var up=Btn("↑",420,y+4,47,()=>{a.MoveBlock(c,-1);Page(1);});up.Enabled=i>0;up.AccessibleName=TitleOf(c)+L.T(" выше"," up");up.Font=strong;
-     var down=Btn("↓",474,y+4,47,()=>{a.MoveBlock(c,1);Page(1);});down.Enabled=i<4;down.AccessibleName=TitleOf(c)+L.T(" ниже"," down");down.Font=strong;
+     var up=Btn("↑",420,y+2,47,()=>{a.MoveBlock(c,-1);Page(1);});up.Enabled=i>0;up.AccessibleName=TitleOf(c)+L.T(" выше"," up");up.Font=strong;
+     var down=Btn("↓",474,y+2,47,()=>{a.MoveBlock(c,1);Page(1);});down.Enabled=i<blocks.Length-1;down.AccessibleName=TitleOf(c)+L.T(" ниже"," down");down.Font=strong;
     }
     Hint(L.T("Недоступные блоки скрываются автоматически.","Unavailable blocks will stay hidden."),398);
     Btn(L.T("Вернуть исходный порядок","Restore default layout"),0,440,247,()=>{a.order=blocks;a.hidden="T";a.Save();Page(1);});
@@ -203,18 +213,32 @@ internal sealed partial class Island {
     ToggleAt(L.T("Запускать пульт вместе с островком","Run the remote with Desktop Island"),105,Config.Phone,v=>{
      a.SetPhone(v);BeginInvoke(new Action(()=>{if(!IsDisposed&&section==7)Page(7);}));
     });
-    LabelAt(body,a.phone!=null?a.phone.Connection:Config.Phone?L.T("Пульт недоступен","Remote unavailable"):L.T("Пульт выключен","Remote off"),0,164,519,36,strong,a.phone!=null?Mint:Soft);
-    Hint(a.phoneError!=""?a.phoneError:L.T("В окне подключения есть QR-коды, адрес компьютера и настройки сети. Для входа из приложения выбери код «Приложение».","The pairing window shows QR codes, the PC address and network settings. Use the app code for Android."),205,71);
+    phoneConnection=LabelAt(body,"",0,164,519,36,strong,Soft);
+    phoneHint=Hint("",205,71);UpdatePhoneLabels();
     Btn(L.T("Подключить телефон","Pair phone"),0,291,253,()=>a.OpenPhone(),2).Enabled=Config.Phone;
     Btn(L.T("Перезапустить пульт","Restart remote"),267,291,254,()=>{a.RestartPhone();Page(7);}).Enabled=Config.Phone;
     Hint(L.T("После изменения сети перезапусти только пульт. При отключении пульта островок и виджет заряда продолжают работать.","After network changes, restart the remote. Turning it off leaves the island and battery widget running."),356,86);
    }else{
-    Hint("Desktop Island   /   5.7.0     ·     Windows x64     ·     "+(Config.Portable?"Portable":"Desktop"),61);
-    LabelAt(body,Hardware.Cpu,0,103,515,37,strong,Ink);
-    LabelAt(body,Hardware.Gpu,0,142,515,37,strong,Ink);
-    Hint(L.T("Язык интерфейса","Interface language"),190);
-    Btn("Русский",0,226,252,()=>SwitchLanguage(false)).active=!Config.English;
-    Btn("English",267,226,253,()=>SwitchLanguage(true)).active=Config.English;
+    Hint("Desktop Island   /   6.0.5   ·   Rust Preview   ·   Windows x64",60);
+    LabelAt(body,Hardware.Cpu,0,94,515,30,strong,Ink);
+    LabelAt(body,Hardware.Gpu,0,125,515,30,strong,Ink);
+    Btn("Русский",0,163,252,()=>SwitchLanguage(false)).active=!Config.English;
+    Btn("English",267,163,253,()=>SwitchLanguage(true)).active=Config.English;
+    Key audio=null;
+    Action refreshAudio=()=>{
+     audio.active=AudioKernel.Enabled;
+     audio.Text=AudioKernel.Enabled?L.T("Multi Audio   ·   Rust     →     Перейти на C#","Multi Audio   ·   Rust     →     Use C#"):
+        L.T("Multi Audio   ·   C#     →     Попробовать Rust","Multi Audio   ·   C#     →     Try Rust");
+     audio.Invalidate();
+    };
+    audio=Btn("",0,218,522,()=>{
+     if(AudioKernel.Enabled)AudioKernel.Enabled=false;
+     else if(AudioKernel.Available)AudioKernel.Enabled=true;
+     else MessageBox.Show(L.T("Модуль Rust недоступен. Работает C#.","Rust module unavailable. Using C#."),"Desktop Island");
+     refreshAudio();
+    });
+    refreshAudio();
+    Hint(L.T("Переключается сразу. При обычном запуске работает C#.","Switches immediately. Normal startup uses C#."),258,28);
     ToggleAt(L.T("Автоматические обновления с GitHub","Automatic updates from GitHub"),290,Config.Auto,v=>{Config.Auto=v;Config.Save();if(v)a.updateAt=a.Now+1500;});
     Label msg=Hint(Updates.Message,346,75);
     Key check=null;

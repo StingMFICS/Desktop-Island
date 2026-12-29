@@ -26,8 +26,25 @@ internal sealed class Telemetry:IDisposable {
  [DllImport("nvml.dll"),DefaultDllImportSearchPaths(DllImportSearchPath.System32)]static extern int nvmlDeviceGetFanSpeed(IntPtr d,out uint n);
  [DllImport("nvml.dll"),DefaultDllImportSearchPaths(DllImportSearchPath.System32)]static extern int nvmlDeviceGetCurrentClocksThrottleReasons(IntPtr d,out ulong mask);
  public volatile int GpuUse=-1,Clock=-1,Watts=-1,Fan=-1,VUsed=-1,VTotal=-1,Thermal=-1,Jitter=-1;
+ internal volatile int[] FanReadings;
+ internal volatile int[] GpuFans;
+ [StructLayout(LayoutKind.Sequential)]struct RpmSample {public uint version,fan,speed;}
+ [DllImport("nvml.dll"),DefaultDllImportSearchPaths(DllImportSearchPath.System32)]static extern int nvmlDeviceGetFanSpeedRPM(IntPtr device,ref RpmSample result);
+ [DllImport("nvml.dll"),DefaultDllImportSearchPaths(DllImportSearchPath.System32)]static extern int nvmlDeviceGetFanSpeed_v2(IntPtr device,uint index,out uint percent);
+ static int[] SampleGpuFans(IntPtr d){
+  var a=new[]{-1,-1,-1,-1};
+  for(uint i=0;i<2;i++){
+   try{
+    var r=new RpmSample{version=0x100000c,fan=i};
+    if(nvmlDeviceGetFanSpeedRPM(d,ref r)==0&&r.speed<=15000)a[i]=(int)r.speed;
+   }catch{}
+   try{uint s;if(nvmlDeviceGetFanSpeed_v2(d,i,out s)==0&&s<=100)a[i+2]=(int)s;}catch{}
+  }
+  return a;
+ }
  int lastProbe=-1;
  void GpuStats(IntPtr d){
+  GpuFans=SampleGpuFans(d);
   uint n;Vram v;ulong bits;
   try{if(nvmlDeviceGetMemoryInfo(d,out v)==0){VUsed=(int)(v.used>>20);VTotal=(int)(v.total>>20);}}catch{}
   try{Clock=nvmlDeviceGetClockInfo(d,0,out n)==0?(int)n:-1;}catch{}
@@ -139,17 +156,17 @@ internal sealed class Telemetry:IDisposable {
    DateTime cpuSeen=DateTime.MinValue;
    while(!dead&&DateTime.UtcNow.Ticks-Interlocked.Read(ref lastTick)<TimeSpan.FromSeconds(7).Ticks){
     int temp=feed.Next();
-    if(temp>0){Cpu=temp;cpuSeen=DateTime.UtcNow;}
+    if(temp>0){Cpu=temp;cpuSeen=DateTime.UtcNow;FanReadings=feed.Cooling;}
     uint t;Gpu=(gpu!=IntPtr.Zero&&nvmlDeviceGetTemperature(gpu,0,out t)==0&&t>0&&t<130)?(int)t:otherGpu;
     try{Usage u;GpuUse=gpu!=IntPtr.Zero&&nvmlDeviceGetUtilizationRates(gpu,out u)==0&&u.gpu<=100?(int)u.gpu:-1;}catch{GpuUse=-1;}
     if(gpu!=IntPtr.Zero)GpuStats(gpu);
     bool needCpu=(DateTime.UtcNow-cpuSeen).TotalSeconds>4;
     if(needCpu||gpu==IntPtr.Zero)PollOther();
-    if(needCpu)Cpu=otherCpu;
+    if(needCpu){Cpu=otherCpu;FanReadings=null;}
    }
   }catch{}finally{
    feed.Dispose();if(init)nvmlShutdown();
-   Cpu=Gpu=GpuUse=Clock=Watts=Fan=VUsed=VTotal=Thermal=-1;listener=0;
+   FanReadings=GpuFans=null;Cpu=Gpu=GpuUse=Clock=Watts=Fan=VUsed=VTotal=Thermal=-1;listener=0;
   }
  }
  static int Echo(string address){

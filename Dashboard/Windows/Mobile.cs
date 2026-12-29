@@ -60,13 +60,13 @@ internal sealed partial class Host {
   if(issuing!=null&&issuing.IsCompleted){
    var fresh=issuing.Result;issuing=null;
    if(fresh!=null)grant=fresh;
-   else retry=now.AddSeconds(35);
+   else{retry=now.AddSeconds(35);if(!SignInRequired)nextProbe=now;}
   }
   if(grant!=null&&grant.until>now.AddHours(12)){
    return ",\"mobile\":true,\"grant\":\""+grant.value+"\",\"expires\":"+
     new DateTimeOffset(grant.until).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
   }
-  if(issuing==null&&now>=retry)issuing=Task.Run(()=>Issue(tid));
+  if(issuing==null&&!SignInRequired&&now>=retry)issuing=Task.Run(()=>Issue(tid));
   return ",\"mobile\":true,\"pendingKey\":"+(issuing!=null?"true":"false");
  }
 }

@@ -24,8 +24,10 @@ internal sealed partial class Host {
  string ip="",lan="",tid=""; volatile string remote="";
  byte[] net,mask;
  X509Certificate2 certificate;
- PictureBox remotePic;
- Button copyRemote;
+ PictureBox remotePic,homePic;
+ Button copyRemote,copyHome;
+ Label homeAddress;
+ DateTime nextLanCheck;
  string prefs{get{return Path.Combine(folder,"dashboard-network.ini");}}
  string preferred="";
  bool configured;
@@ -56,14 +58,35 @@ internal sealed partial class Host {
     mobile=a.Length>3&&a[3]=="mobile";
    }
   }
+  ResolveLocal();
+  if(testing){ip="127.0.0.1";lan=ip+":"+port;}
+  if(ip!="")certificate=Identity(ip);
+ }
+ void ResolveLocal(){
   var list=Addresses();
   var addr=preferred.Length==0?list.FirstOrDefault():list.FirstOrDefault(n=>n.Address.ToString()==preferred);
   if(addr!=null){
    net=addr.Address.GetAddressBytes();mask=addr.IPv4Mask.GetAddressBytes();
    ip=addr.Address.ToString();lan=ip+":"+port;
   }
-  if(testing){ip="127.0.0.1";lan=ip+":"+port;}
-  if(ip!="")certificate=Identity(ip);
+ }
+ // During a cold boot Windows can start the app before the configured
+ // network is up. Only recover the configured address, never a new network.
+ void RetryLocal(){
+  if(testing||local||preferred==""||DateTime.UtcNow<nextLanCheck)return;
+  nextLanCheck=DateTime.UtcNow.AddSeconds(15);
+  try{
+   if(ip=="")ResolveLocal();
+   if(ip!=preferred||ip=="")return;
+   if(certificate==null)certificate=Identity(ip);
+   Bind(IPAddress.Parse(ip));local=true;
+   homeAddress.Text=lan;copyHome.Enabled=true;
+   if(homePic.Image==null)homePic.Image=Generate("pcdashboard://connect?ip="+ip);
+#if UNIFIED
+   InitWake();
+#endif
+   AnnounceState();
+  }catch(SocketException){}catch(CryptographicException){}catch(IOException){}catch(NetworkInformationException){}
  }
  X509Certificate2 Identity(string address){
   string file=Path.Combine(folder,"tls-"+address+".dat");
@@ -124,15 +147,16 @@ internal sealed partial class Host {
   using(var gen=new QRCodeGenerator())using(var code=gen.CreateQrCode(url,QRCodeGenerator.ECCLevel.M))
   using(var qr=new QRCode(code))return qr.GetGraphic(8,Color.FromArgb(15,21,30),Color.White,true);
  }
- void NewRemote(string line){
+ void NewRemote(string line,RunInfo run){
   var m=service.Match(line);if(!m.Success)return;
   string name=m.Groups[1].Value.ToLowerInvariant();
-  if(remote==name&&linked)return;
   BeginInvoke(new Action(()=>{
-   if(relay==null)return;
+   if(attempt!=run||relay==null||relay.HasExited||!recovery.Wanted||IsDisposed||Disposing||linked)return;
+   var bitmap=Generate("https://"+name+"/");
    remote=name;linked=true;
+   recovery.Connected(DateTime.UtcNow);probe=null;nextProbe=DateTime.UtcNow.AddMinutes(30);
    if(remotePic.Image!=null)remotePic.Image.Dispose();
-   remotePic.Image=Generate("https://"+remote+"/");copyRemote.Enabled=true;UpdateStatus();
+   remotePic.Image=bitmap;copyRemote.Enabled=true;UpdateStatus();AnnounceState();
   }));
  }
  static string FindClient(){
@@ -143,18 +167,10 @@ internal sealed partial class Host {
   return null;
  }
  void ToggleTunnel(){
-  if(relay!=null){StopRelay();UpdateStatus();return;}
+  if(recovery.Wanted){StopRelay();UpdateStatus();AnnounceState();return;}
   if(testing)return;
   if(tid==""){Preferences();return;}
-  try{
-   var file=FindClient();if(file==null)throw new FileNotFoundException();
-   var p=new Process{StartInfo=new ProcessStartInfo(file,"host "+tid+" --host-header unchanged --origin-header unchanged"){WorkingDirectory=folder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true}};
-   relay=p;
-   DataReceivedEventHandler listen=(sender,e)=>{if(e.Data!=null&&relay==p&&!IsDisposed)try{NewRemote(e.Data);}catch{}};
-   p.OutputDataReceived+=listen;p.ErrorDataReceived+=listen;
-   p.Start();p.BeginOutputReadLine();p.BeginErrorReadLine();
-   UpdateStatus();
-  }catch{relay=null;linked=false;UpdateStatus();linkState.Text="Проверь клиент Dev Tunnels";}
+  SetUpRelay();AnnounceState();
  }
 }
 }

@@ -22,3 +22,9 @@
 *.bin
 .env
 .env.*
+
+/src/CaseCurve.local.json
+/translate/pkgs/
+/translate/en_ru/
+/translate/ru_en/
+__pycache__/
