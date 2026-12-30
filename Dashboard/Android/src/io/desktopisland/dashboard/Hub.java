@@ -90,7 +90,7 @@ final class Hub {
     void secure(String title,String action){verify(title,()->execute(action));}
     void execute(String command){
         if(!connected()||applying){if(applying)a.toast("Дождись завершения команды");return;}
-        int rev=a.revision;Pc pc=a.pc;String token=a.key;Pc.Pass route=a.away?a.pass:null;
+        int rev=a.revision;Pc pc=a.pc;String token=a.key;Pc.Pass route=a.current();
         String[] sequence=command.split(";");
         applying=true;
         boolean powerChange=command.equals("off")||command.equals("stop")||command.equals("restart")||command.startsWith("timer=");
@@ -376,17 +376,72 @@ final class Hub {
             }catch(Exception e){a.post(()->a.toast(outside?"Проверь DDNS, интернет и срок проброса":"Проверь домашнюю сеть"));}
         });
     }
+    boolean checkingMini;
+    String miniResult="";
+    void miniRequest(boolean wake,boolean local,TextView feedback){
+        if(!a.canMini())return;
+        if(checkingMini){a.toast("Уже проверяю Мини 2");return;}
+        final int revision=a.revision;
+        final Pc target=a.pc;final MiniLink link=target.mini.relay;
+        final String session=a.key;
+        final boolean verifyPc=a.online&&!wake;
+        checkingMini=true;
+        feedback.setText(wake?"Передаю команду Мини 2…":"Проверяю защищённое соединение…");
+        new Thread(()->{
+            boolean ok=false,ack=false;
+            try{
+                if(revision!=a.revision||Thread.currentThread().isInterrupted())return;
+                if(wake)link.wake();else link.ping(local);
+                ack=true;
+                if(verifyPc){
+                    byte[] data=link.request(target,"status",session,"wakecheck",32768,local);
+                    if(!new JSONObject(new String(data,java.nio.charset.StandardCharsets.UTF_8)).optBoolean("ready"))throw new java.io.IOException();
+                }
+                ok=true;
+            }catch(Exception ignored){}
+            final boolean complete=ok,answered=ack;
+            a.post(()->{
+                checkingMini=false;
+                if(a.revision!=revision||a.pc!=target)return;
+                String route=local?"по Wi-Fi":"через интернет";
+                miniResult=complete?(wake?"Мини 2 передала пакет. Жду ответа ПК…":
+                    (verifyPc?"Мини 2 и ПК доступны ":"Мини 2 доступна ")+route):
+                    answered?"Мини 2 отвечает. ПК пока не подтвердил связь.":
+                    local?"Нет ответа от Мини 2. Проверь питание и домашнюю сеть.":
+                    "Нет подтверждения от Мини 2. Проверь на мобильном интернете без Wi-Fi.";
+                feedback.setText(miniResult);a.toast(miniResult);
+                if(wake&&complete){WakeWatch.arm(a,true);a.ui.postDelayed(()->{
+                    if(a.visible&&revision==a.revision)a.poll(null);
+                },4500);}
+            });
+        },"Mini check").start();
+    }
     void wakeButton(LinearLayout c){
+        if(a.canMini()){
+            if(a.online&&miniResult.startsWith("Мини 2 передала"))miniResult="ПК на связи";
+            TextView detail=a.label(c,miniResult.isEmpty()?"Мини 2 привязана  ·  запуск вне дома":miniResult,14,GREEN,14);
+            a.button(c,"Разбудить через Мини 2",true,8,()->{
+                new AlertDialog.Builder(a).setTitle("Включить ПК через Мини 2?")
+                 .setMessage("Колонка отправит пакет внутри дома. Подтверждение включения появится после запуска Dashboard.")
+                 .setPositiveButton("Разбудить",(d,n)->miniRequest(true,false,detail)).setNegativeButton("Отмена",null).show();
+            });
+            if(a.tab==2){
+                pair(c,"Проверить дома",()->miniRequest(false,true,detail),"Из интернета",()->miniRequest(false,false,detail));
+                a.label(c,"Для второй проверки отключи Wi-Fi на телефоне. Обе проверки проходят без пробуждения ПК.",13,MUTED,7);
+            }
+        }
         if(prefs.getString("mac","").isEmpty())return;
         a.button(c,"Разбудить ПК  ·  дома",false,10,()->sendWake(false));
+        if(a.canMini()&&a.tab!=2)return;
         long end=prefs.getLong("wakeEnd",0);
         if(end<=System.currentTimeMillis()/1000){
+            if(a.canMini())return;
             String reason=obj("net").optString("wakeStatus","");
             a.label(c,(!reason.isEmpty()?reason+"\n":"")+"Для пробуждения через интернет продли доступ на ПК и открой пульт по домашнему Wi-Fi.",13,MUTED,8);
             return;
         }
         String clock=new java.text.SimpleDateFormat("dd.MM в HH:mm",Locale.getDefault()).format(new Date(end*1000L));
-        TextView remoteWake=a.button(c,"Разбудить ПК  ·  через интернет",true,8,()->{
+        TextView remoteWake=a.button(c,a.canMini()?"Резерв  ·  прямой пакет":"Разбудить ПК  ·  через интернет",!a.canMini(),8,()->{
             if(prefs.getLong("wakeEnd",0)!=end||end<=System.currentTimeMillis()/1000){
                 a.toast("Срок проброса истёк");return;
             }
@@ -404,7 +459,7 @@ final class Hub {
                     remoteWake.setEnabled(false);remoteWake.setAlpha(.5f);valid.setTextColor(MUTED);
                     valid.setText("Последний подтверждённый срок истёк. Обнови связь с включённым ПК.");return;
                 }
-                valid.setText("Осталось  "+WakePacket.remaining(end,now)+"   ·   до "+clock);
+                valid.setText((a.canMini()?"Только резерв  ·  ":"Осталось  ")+WakePacket.remaining(end,now)+"   ·   до "+clock);
                 a.ui.postDelayed(this,1000L);
             }
         };

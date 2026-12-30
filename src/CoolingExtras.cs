@@ -19,7 +19,7 @@ internal sealed partial class CoolingProfiles {
  }
  internal void CancelReturn(){lock(gate)ClearReturn();}
  internal bool Temporary(int minutes){
-  if(minutes!=30&&minutes!=60&&minutes!=120)return false;
+  if(QuietScene.Shared.Busy||minutes!=30&&minutes!=60&&minutes!=120)return false;
   lock(gate){
    var s=Refresh(true);
    if(starting||s.Pending!=Mode.None||s.Actual.Active==Mode.None||!s.Actual.Running)return false;

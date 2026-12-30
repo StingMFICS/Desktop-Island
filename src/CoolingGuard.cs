@@ -11,7 +11,7 @@ internal sealed partial class CoolingProfiles {
  internal bool Reapply(){
   lock(gate){
    var s=Refresh(true);
-   if(starting||s.Pending!=Mode.None||!s.Actual.Running||s.Actual.Active==Mode.None)return false;
+   if(QuietScene.Shared.Busy||starting||s.Pending!=Mode.None||!s.Actual.Running||s.Actual.Active==Mode.None)return false;
    return Queue(s.Actual.Active,null,true);
   }
  }

@@ -207,7 +207,7 @@ internal sealed partial class Host {
    net=new {wakeId=wake.marker,wakeEnd=WakeEnd(),wakeDisabled=!wake.Enabled,boot=BootTime(),wakeStatus=roaming?"":wake.status,wake=ReadWakeWindow(Path.Combine(folder,"wake-window.txt"),roaming||testing||!wake.active,now),delay=stats.Delay,loss=stats.Loss,delta=stats.Jitter,n=stats.TotalSamples,mac=roaming?"":diag.mac,broadcast=roaming?"":diag.broadcast},
    gpu=new {mhz=stats.Clock,watts=stats.Watts,fan=stats.Fan,used=stats.VUsed,total=stats.VTotal,hot=stats.Thermal},
    cpu=diag.freqs,ramSpeed=diag.ramSpeed,whea=diag.whea,ioErrors=diag.diskEvents,disks=diag.disks,volumes=diag.drives,fans=cooling.Readings(stats.FanReadings,WithGpuFans(stats.GpuFans,diag.fans)),cooling=cooling.Info(),
-   driveAt=diag.storageAt,processes=diag.tasks,at=diag.sampled,apps=CaseLights.Actions(cooling.Apps(launchers)),plan=diag.plan,plans=diag.plans,
+   driveAt=diag.storageAt,processes=diag.tasks,at=diag.sampled,apps=QuietScene.Shared.Actions(CaseLights.Actions(cooling.Apps(launchers))),plan=diag.plan,plans=diag.plans,
    mic=mic,mix=sessionsAudio,game=frames.State(),timer=SecondsLeft(untilPower),task=scheduled,pause=SecondsLeft(untilPause),
    refresh=refreshHz,rates=modes.Keys.ToArray(),revert=SecondsLeft(revertAt),live=true,fastFrames=true,idleMinutes=IdleMinutes,access=fromLaptop?0:ShareSeconds(),trustedDesk=AutoDesk(),shareMessage=shareMessage,offer=fileLabel,bytes=offered==null?0:offered.Length,note=note
   };
@@ -327,13 +327,15 @@ internal sealed partial class Host {
   try{
    switch(parts[0]){
     case "desk":return Report(RequestSharing(roaming));
-    case "night":if(!island.CanNight)return new Result(409);island.NightSwitch();return new Result(200);
+    case "night":if(!island.CanNight||QuietScene.Shared.Busy||QuietScene.Shared.Active)return new Result(409);island.NightSwitch();return new Result(200);
     case "mic":mic=mixer.Mic(true);return Report(mic>=0);
     case "mix":{
      var pair=arg.Split(':');uint id;int level;bool ok;
      if(pair.Length!=2||!uint.TryParse(pair[0],out id)||id==0||!int.TryParse(pair[1],out level)||level< -1||level>100)return new Result(400);
      sessionsAudio=mixer.Mix(id,level,out ok);return Report(ok);}
     case "launch":{
+     var scene=QuietScene.Decode(arg);
+     if(scene.HasValue)return Report(island.SwitchQuiet(scene.Value));
      var light=CaseLights.Decode(arg);
      if(light.HasValue)return Report(CaseLights.Request(light.Value));
      var choice=CoolingProfiles.Decode(arg);
@@ -355,7 +357,8 @@ internal sealed partial class Host {
     case "stop":scheduled="";untilPower=DateTime.MinValue;return new Result(200);
     case "display":case "lock":case "sleep":return Report(PowerAction(input));
     case "off":case "restart":scheduled=parts[0];untilPower=now.AddSeconds(30);return new Result(200);
-    case "volume":case "brightness":case "play":case "mute":case "device":case "next":case "prev":return Report(bridge.Command(input));
+    case "brightness":if(QuietScene.Shared.Busy)return new Result(409);return Report(bridge.Command(input));
+    case "volume":case "play":case "mute":case "device":case "next":case "prev":return Report(bridge.Command(input));
     default:return new Result(404);
    }
   }catch{return new Result(409);}

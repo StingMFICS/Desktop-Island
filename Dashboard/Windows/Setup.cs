@@ -56,6 +56,7 @@ internal sealed partial class Host {
     if(a.Length>1&&tunnelName.IsMatch(a[1]))tid=a[1];
     if(a.Length>2&&a[2]=="on")configured=true;
     mobile=a.Length>3&&a[3]=="mobile";
+    renewGitHub=a.Length>4&&a[4]=="renew-github";
    }
   }
   ResolveLocal();
@@ -124,7 +125,7 @@ internal sealed partial class Host {
   return ssl;
  }
  void Preferences(){
-  using(var f=new Form{Text="PC Dashboard  ·  Сеть",ClientSize=new Size(504,439),StartPosition=FormStartPosition.CenterParent,
+  using(var f=new Form{Text="PC Dashboard  ·  Сеть",ClientSize=new Size(504,500),StartPosition=FormStartPosition.CenterParent,
    FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=Font,BackColor=BackColor,ForeColor=Color.White}){
    var ips=new ComboBox{Bounds=new Rectangle(24,52,450,30),DropDownStyle=ComboBoxStyle.DropDownList};
    ips.Items.Add("Автоматически — домашняя сеть");foreach(var a in Addresses())ips.Items.Add(a.Address.ToString());
@@ -132,14 +133,16 @@ internal sealed partial class Host {
    var id=new TextBox{Text=tid,Bounds=new Rectangle(24,152,450,34)};
    var enable=new CheckBox{Text="Запускать туннель вместе с пультом",Checked=configured,Bounds=new Rectangle(24,196,460,35)};
    var phone=new CheckBox{Text="Доступ из APK вне дома · ключ connect до 24 ч",Checked=mobile,Bounds=new Rectangle(24,235,465,35)};
-   f.Controls.AddRange(new Control[]{ips,id,enable,phone,
+   var renew=new CheckBox{Text="Автовход через GitHub при истечении сессии",Checked=renewGitHub,Bounds=new Rectangle(24,274,465,35)};
+   f.Controls.AddRange(new Control[]{ips,id,enable,phone,renew,
     new Label{Text="Локальный адрес ПК",Bounds=new Rectangle(24,20,450,26)},
     new Label{Text="ID личного Microsoft Dev Tunnel (необязательно)",Bounds=new Rectangle(24,113,450,28)},
-    new Label{Text="Изменения вступят в силу после перезапуска пульта.\nИспользуй только приватный туннель с одним портом 47321.",ForeColor=C(0xb9c2ce),Bounds=new Rectangle(24,285,460,64)}});
-   var save=new Button{Text="Сохранить",Bounds=new Rectangle(24,367,450,42),BackColor=C(0xc0fa80),ForeColor=Color.Black,FlatStyle=FlatStyle.Flat};
+    new Label{Text="Автовход может открыть вкладку браузера один раз.\nДля остальных изменений перезапусти пульт.\nИспользуй приватный туннель с одним портом 47321.",ForeColor=C(0xb9c2ce),Bounds=new Rectangle(24,321,460,96)}});
+   var save=new Button{Text="Сохранить",Bounds=new Rectangle(24,430,450,42),BackColor=C(0xc0fa80),ForeColor=Color.Black,FlatStyle=FlatStyle.Flat};
    save.Click+=(s,e)=>{var name=id.Text.Trim();
     if((name!=""&&!tunnelName.IsMatch(name))||((enable.Checked||phone.Checked)&&name=="")){MessageBox.Show("Укажи ID туннеля без URL или отключи автозапуск туннеля.");return;}
-    File.WriteAllLines(prefs,new[]{ips.SelectedIndex==0?"":ips.Text,name,enable.Checked?"on":"off",phone.Checked?"mobile":"local"});f.Close();};
+    File.WriteAllLines(prefs,new[]{ips.SelectedIndex==0?"":ips.Text,name,enable.Checked?"on":"off",phone.Checked?"mobile":"local",renew.Checked?"renew-github":"manual"});
+    renewGitHub=renew.Checked;if(recovery.Wanted)nextProbe=DateTime.UtcNow;f.Close();};
    f.Controls.Add(save);f.ShowDialog(this);
   }
  }
@@ -154,7 +157,7 @@ internal sealed partial class Host {
    if(attempt!=run||relay==null||relay.HasExited||!recovery.Wanted||IsDisposed||Disposing||linked)return;
    var bitmap=Generate("https://"+name+"/");
    remote=name;linked=true;
-   recovery.Connected(DateTime.UtcNow);probe=null;nextProbe=DateTime.UtcNow.AddMinutes(30);
+   recovery.Connected(DateTime.UtcNow);probe=null;nextProbe=renewGitHub?DateTime.UtcNow.AddSeconds(5):DateTime.UtcNow.AddMinutes(30);
    if(remotePic.Image!=null)remotePic.Image.Dispose();
    remotePic.Image=bitmap;copyRemote.Enabled=true;UpdateStatus();AnnounceState();
   }));

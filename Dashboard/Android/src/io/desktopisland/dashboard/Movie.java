@@ -53,7 +53,7 @@ final class Movie implements SurfaceHolder.Callback {
  void play(){
   if(!ready||!a.visible)return;
   final int id=++serial,rev=a.revision;
-  final Pc pc=a.pc;final String key=a.key;final Pc.Pass pass=a.away?a.pass:null;
+  final Pc pc=a.pc;final String key=a.key;final Pc.Pass pass=a.current();
   final boolean withSound=sound;
   final String cmd="desk:av="+(sound?"1:":"0:")+UUID.randomUUID();
   desk.live.frames.execute(()->{

@@ -45,6 +45,47 @@ final class Vault {
             return new Pc.Pass(url,new String(c.doFinal(bytes("ticket")),StandardCharsets.US_ASCII),until);
         }catch(Exception e){return null;}
     }
+    private Pc.Pass relay(Pc pc,String raw)throws Exception{
+        org.json.JSONObject j=new org.json.JSONObject(raw);
+        if(!pc.ip.equals(j.getString("pc")))throw new java.io.IOException("PC changed");
+        return new Pc.Pass(new MiniLink(j.getString("host"),j.getString("wan"),j.getString("local"),j.getInt("port"),
+            Base64.decode(j.getString("server"),Base64.NO_WRAP),Base64.decode(j.getString("device"),Base64.NO_WRAP),
+            Base64.decode(j.getString("key"),Base64.NO_WRAP)));
+    }
+    private byte[] binding(String marker){
+        return ("mini-v1/"+marker).getBytes(StandardCharsets.US_ASCII);
+    }
+    void syncRelay(Pc pc,String token){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now<pc.nextBind)return;
+        pc.nextBind=now+60000;
+        String marker=get("value");
+        if(marker.isEmpty()||!get("cert").equals(encode(pc.der)))return;
+        try{
+            String raw=pc.send("status",token,"mini-bind");
+            Pc.Pass verified=relay(pc,raw);
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());
+            c.updateAAD(pc.der);c.updateAAD(binding(marker));
+            String encrypted=encode(c.doFinal(raw.getBytes(StandardCharsets.UTF_8)));
+            if(!marker.equals(get("value")))return;
+            prefs.edit().putString("mini",encrypted).putString("miniIV",encode(c.getIV())).apply();
+            pc.mini=verified;pc.nextBind=now+3600000;
+        }catch(Pc.Refused e){
+            if((e.status==404||e.status==403)&&marker.equals(get("value"))){
+                pc.mini=null;clearRelay();
+            }
+        }catch(Exception ignored){}
+    }
+    void clearRelay(){prefs.edit().remove("mini").remove("miniIV").apply();}
+    private void restoreRelay(Pc pc){
+        if(get("mini").isEmpty())return;
+        try{
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,bytes("miniIV")));
+            c.updateAAD(pc.der);c.updateAAD(binding(get("value")));
+            pc.mini=relay(pc,new String(c.doFinal(bytes("mini")),StandardCharsets.UTF_8));
+        }catch(Exception ignored){pc.mini=null;}
+    }
     void save(Pc pc,String token)throws Exception{
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE,key());
@@ -57,6 +98,7 @@ final class Vault {
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,bytes("iv")));
         c.updateAAD(pc.der);
-        return new String(c.doFinal(bytes("value")),StandardCharsets.US_ASCII);
+        String value=new String(c.doFinal(bytes("value")),StandardCharsets.US_ASCII);
+        restoreRelay(pc);return value;
     }
 }

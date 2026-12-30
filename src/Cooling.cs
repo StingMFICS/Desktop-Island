@@ -241,9 +241,9 @@ internal sealed partial class CoolingProfiles {
   menu.Items.Add(section);
  }
  // Host.Api is marshalled onto the UI thread. Run scheduling on a worker.
- internal bool Request(Mode choice){return Queue(choice,null);}
+ internal bool Request(Mode choice){return !QuietScene.Shared.Busy&&Queue(choice,null);}
  internal bool SaveAndApply(int first,int second){
-  if(!Allowed(first)||!Allowed(second))return false;
+  if(QuietScene.Shared.Busy||!Allowed(first)||!Allowed(second))return false;
   return Queue(Mode.Manual,new[]{first,second});
  }
  bool Queue(Mode choice,int[] floors,bool restore=false){

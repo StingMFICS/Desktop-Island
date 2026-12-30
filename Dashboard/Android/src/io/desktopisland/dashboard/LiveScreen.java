@@ -85,7 +85,7 @@ final class LiveScreen {
         if(SystemClock.elapsedRealtime()>=desk.expires){pause();return;}
         if(!a.online){schedule(250);return;}
         final int e=epoch,rev=a.revision;
-        final Pc pc=a.pc;final Pc.Pass pass=a.away?a.pass:null;final String token=a.key;
+        final Pc pc=a.pc;final Pc.Pass pass=a.current();final String token=a.key;
         final boolean fast=desk.h.p.optBoolean("fastFrames"),away=pass!=null;
         final long seen=interaction;
         final String cmd=fast?(detailed?"wide":away?"swift":"live"):

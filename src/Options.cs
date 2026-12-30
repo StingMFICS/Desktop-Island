@@ -100,7 +100,7 @@ internal sealed partial class Island {
    for(int i=0;i<names.Length;i++){
     int j=i;tabs[i]=ButtonAt(nav,names[i],12,101+50*j,178,44,()=>Page(j),1);tabs[i].icon=symbols[i];
    }
-   LabelAt(nav,L.T("Версия 6.0.5","Version 6.0.5"),23,462,155,32,small,Soft);
+   LabelAt(nav,L.T("Версия 6.0.9","Version 6.0.9"),23,462,155,32,small,Soft);
    Reflow();Page(0);
   }
   protected override void Dispose(bool disposing){
@@ -219,7 +219,7 @@ internal sealed partial class Island {
     Btn(L.T("Перезапустить пульт","Restart remote"),267,291,254,()=>{a.RestartPhone();Page(7);}).Enabled=Config.Phone;
     Hint(L.T("После изменения сети перезапусти только пульт. При отключении пульта островок и виджет заряда продолжают работать.","After network changes, restart the remote. Turning it off leaves the island and battery widget running."),356,86);
    }else{
-    Hint("Desktop Island   /   6.0.5   ·   Rust Preview   ·   Windows x64",60);
+    Hint("Desktop Island   /   6.0.9   ·   Rust Preview   ·   Windows x64",60);
     LabelAt(body,Hardware.Cpu,0,94,515,30,strong,Ink);
     LabelAt(body,Hardware.Gpu,0,125,515,30,strong,Ink);
     Btn("Русский",0,163,252,()=>SwitchLanguage(false)).active=!Config.English;

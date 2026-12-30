@@ -15,7 +15,9 @@ internal static class Brightness {
  [DllImport("dxva2.dll")]static extern bool SetVCPFeature(IntPtr m,byte code,uint value);
  public static int Get(){return Access(-1);}
  public static int Set(int value){return Access(Math.Min(100,Math.Max(0,value)));}
- static int Access(int target){
+ static readonly object monitorGate=new object();
+ static int Access(int target){lock(monitorGate)return Exchange(target);}
+ static int Exchange(int target){
   IntPtr m=MonitorFromPoint(new Point(),1);uint count;
   if(!GetNumberOfPhysicalMonitorsFromHMONITOR(m,out count)||count!=1)return -1;
   var monitors=new Physical[count];if(!GetPhysicalMonitorsFromHMONITOR(m,count,monitors))return -1;

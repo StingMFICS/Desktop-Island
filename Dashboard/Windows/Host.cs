@@ -232,9 +232,28 @@ internal sealed partial class Host:Form {
   if(String.IsNullOrEmpty(a)||String.IsNullOrEmpty(b)||a.Length!=b.Length)return false;
   int diff=0;for(int i=0;i<a.Length;i++)diff|=a[i]^b[i];return diff==0;
  }
+ // Only the phone bound when the relay was provisioned may obtain its client
+ // certificate. Changing the pairing invalidates the Windows provisioning file.
+ string MiniProfile(bool deliver){
+#if UNIFIED
+  if(testing||!mobile||!HasPhone())return null;
+  try{
+   string file=Path.Combine(folder,"mini-wake.bin");
+   if(!File.Exists(file))return null;
+   byte[] boxed=File.ReadAllBytes(file);
+   if(boxed.Length<128||boxed.Length>12288)return null;
+   string data=Encoding.ASCII.GetString(ProtectedData.Unprotect(boxed,null,DataProtectionScope.CurrentUser));
+   if(data.Length<66||data[64]!='|'||!Equal(data.Substring(0,64),TicketStamp(Ticket(2))))return null;
+   return deliver?data.Substring(65):"enabled";
+  }catch{return null;}
+#else
+  return null;
+#endif
+ }
  Result Api(int lane,string route,string credential,string input,string external){
   bool roaming=external!="";
-  if(roaming&&(!mobile||external!=remote||!linked||route=="/pair"))return new Result(403);
+  bool mini=external=="/mini"&&lane==2;
+  if(roaming&&(!mobile||(!mini&&(external!=remote||!linked))||route=="/pair"))return new Result(403);
   DateTime now=DateTime.UtcNow;
 #if UNIFIED
   if(lane==3)return ViewerApi(route,credential,input,external);
@@ -267,7 +286,13 @@ internal sealed partial class Host:Form {
    active=now;UpdateStatus();
    return new Result(200,"{\"token\":\""+sessions[lane]+"\"}");
   }
-  if(now.Ticks>=valid[lane]||!Equal(credential,roaming?MobileProof(sessions[lane],external):sessions[lane]))return new Result(401);
+  if(now.Ticks>=valid[lane]||!Equal(credential,roaming&&!mini?MobileProof(sessions[lane],external):sessions[lane]))return new Result(401);
+  if(mini&&MiniProfile(false)==null)return new Result(403);
+  if(route=="/status"&&input=="mini-bind"){
+   if(lane!=2||roaming)return new Result(403);
+   string profile=MiniProfile(true);
+   return profile==null?new Result(404):new Result(200,profile);
+  }
   #if UNIFIED
   if(lane==2&&route=="/status"&&input=="wakecheck")return WakeReady();
   if(lane==2&&route=="/status"&&input=="renew")return RenewalInfo();
@@ -345,8 +370,9 @@ internal sealed partial class Host:Form {
 #endif
      bool roaming=lane==1&&!tls&&!get&&(field("X-Desktop-Island")=="android-remote"||viewer);
      if(roaming)lane=2;
+     bool mini=tls&&field("X-Desktop-Island")=="android-mini";
      if(tls){
-      if(host!=lan||(!viewer&&field("X-Desktop-Island")!="android")||get){Write(ns,new Result(403));return;}
+      if(host!=lan||(!viewer&&!mini&&field("X-Desktop-Island")!="android")||get){Write(ns,new Result(403));return;}
       lane=2;
      }
      // HTTP on the LAN serves only the public certificate used for manual fingerprint verification.
@@ -368,7 +394,8 @@ internal sealed partial class Host:Form {
      while(got<length){int n=ns.Read(body,got,length-got);if(n==0||started.ElapsedMilliseconds>5500)return;got+=n;}
      if(!ready)return;
      string input=path=="/act"?new UTF8Encoding(false,true).GetString(body):Encoding.ASCII.GetString(body);
-     var result=(Result)Invoke(new Func<Result>(()=>Api(viewer?3:lane,path,field("X-Device-Key"),input,roaming?outside:"")));
+     if(input=="mini-bind"&&(!tls||loop||mini||viewer||roaming||path!="/status")){Write(ns,new Result(403));return;}
+     var result=(Result)Invoke(new Func<Result>(()=>Api(viewer?3:lane,path,field("X-Device-Key"),input,mini?"/mini":roaming?outside:"")));
      Write(ns,result);
     }
    }

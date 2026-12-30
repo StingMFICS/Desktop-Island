@@ -125,7 +125,7 @@ final class Desk {
     interface Work {byte[] run(Link link)throws Exception;}
     void run(String op,Work work){
         if(busy||dialog==null||!h.connected())return;
-        int g=generation,rev=a.revision;Pc pc=a.pc;String key=a.key;Pc.Pass pass=a.away?a.pass:null;
+        int g=generation,rev=a.revision;Pc pc=a.pc;String key=a.key;Pc.Pass pass=a.current();
         busy=true;
         commands.execute(()->{
             try{

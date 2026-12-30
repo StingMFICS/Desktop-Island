@@ -29,6 +29,9 @@ public final class Main extends Activity {
     String key="",remote="",cover="";
     boolean visible,busy,online,away,forceAway;
     Pc.Pass pass;
+    boolean viaMini;
+    Pc.Pass current(){return away?(viaMini?pc.mini:pass):null;}
+    boolean canMini(){return pc!=null&&pc.mini!=null&&pc.mini.valid();}
     TextView ticketText,modeButton;
     long retryHome;
     int tab,revision;
@@ -301,7 +304,7 @@ public final class Main extends Activity {
         new AlertDialog.Builder(this).setTitle("Забыть этот компьютер?")
             .setMessage("Для подключения понадобится новый код. Если ПК недоступен, отзови доступ в окне на компьютере.")
             .setNegativeButton("Отмена",null).setPositiveButton("Забыть",(d,n)->{
-                Pc old=pc;String token=key;Pc.Pass channel=away?pass:null;
+                Pc old=pc;String token=key;Pc.Pass channel=current();
                 pass=null;away=forceAway=false;retryHome=0;
                 ++revision;ui.removeCallbacks(again);pc=null;key="";busy=false;online=false;state=null;remote="";
                 vault.prefs.edit().clear().apply();Renewal.schedule(this,false);hub.forget();
@@ -445,7 +448,7 @@ public final class Main extends Activity {
     String rate(double n){return n<0?"—":String.format(Locale.getDefault(),n<10?"%.2f":"%.1f",n);}
     String clock(int seconds){return String.format(Locale.US,"%d:%02d",seconds/60,seconds%60);}
     void showState(){
-        badge.setText(online?(away?"●  Интернет":"●  Дома"):state!=null?"●  Нет связи":"●  Поиск ПК");
+        badge.setText(online?(away?(viaMini?"●  Мини 2":"●  Интернет"):"●  Дома"):state!=null?"●  Нет связи":"●  Поиск ПК");
         badge.setTextColor(online?GREEN:MUTED);
         hub.paint();
         if(tab==3||tab==4){body.setAlpha(1);return;}
@@ -462,9 +465,10 @@ public final class Main extends Activity {
             else if(!state.optBoolean("mobile"))info="На ПК включи «Доступ из APK вне дома» в разделе «Сеть» и перезапусти пульт.";
             else if(!state.optBoolean("pendingKey",true))info="Не удалось обновить ключ. Проверь вход в Dev Tunnels на ПК.";
             else info="Получаю ключ у компьютера…";
+            if(canMini())info="Мини 2  ·  привязана\n"+(usable?"Dev Tunnels  ·  "+info:"Доступ через Мини 2 не зависит от суточного ключа.");
             ticketText.setText(info);
             modeButton.setText(forceAway?"Вернуть автовыбор сети":"Проверить через интернет");
-            enable(modeButton,usable||forceAway);return;
+            enable(modeButton,usable||canMini()||forceAway);return;
         }
         body.setAlpha(online?1f:.68f);
         JSONObject s=state;
@@ -517,6 +521,27 @@ public final class Main extends Activity {
         JSONObject data; Pc.Pass route,updated;boolean erase;
     }
     private Snapshot readStatus(Pc host,String token,Pc.Pass saved,boolean preferRemote,boolean force)throws Exception{
+        Pc.Pass relay=host.mini;
+        boolean first=relay!=null&&relay.valid()&&(force||preferRemote&&viaMini);
+        if(first){
+            try{return relayStatus(host,token,relay);}
+            catch(Exception e){if(force&&(saved==null||!saved.valid()))throw e;}
+        }
+        try{
+            Snapshot snap=standardStatus(host,token,saved,preferRemote,force);
+            if(snap.route==null)vault.syncRelay(host,token);
+            return snap;
+        }catch(Exception e){
+            if(first||relay==null||!relay.valid()||e instanceof Pc.Refused&&!((Pc.Refused)e).remote&&((Pc.Refused)e).status==401)throw e;
+            return relayStatus(host,token,relay);
+        }
+    }
+    private Snapshot relayStatus(Pc host,String token,Pc.Pass relay)throws Exception{
+        Snapshot snap=new Snapshot();
+        snap.data=new JSONObject(host.via(relay,"status",token,"v2"));snap.data.remove("grant");snap.route=relay;
+        return snap;
+    }
+    private Snapshot standardStatus(Pc host,String token,Pc.Pass saved,boolean preferRemote,boolean force)throws Exception{
         Snapshot snap=new Snapshot();
         if(saved==null||saved.until<=System.currentTimeMillis()/1000+43200){
             Pc.Pass cached=vault.readPass(host);
@@ -552,8 +577,9 @@ public final class Main extends Activity {
         ui.removeCallbacks(again);
         busy=true;
         Pc target=pc;String token=key;
-        Pc.Pass saved=pass,current=away?pass:null;
-        boolean force=forceAway&&pass!=null&&pass.valid(),prefer=force||away&&SystemClock.elapsedRealtime()<retryHome;
+        Pc.Pass saved=pass,current=current();
+        boolean hadMini=canMini();
+        boolean force=forceAway&&(hadMini||pass!=null&&pass.valid()),prefer=force||away&&SystemClock.elapsedRealtime()<retryHome;
         int generation=revision;
         worker.execute(()->{
             try{
@@ -571,15 +597,16 @@ public final class Main extends Activity {
                     if(revision!=generation)return;
                     boolean wasAway=away;
                     away=snapshot.route!=null;
+                    viaMini=away&&snapshot.route.relay!=null;
                     if(away&&(!wasAway||!prefer))retryHome=SystemClock.elapsedRealtime()+90000;
                     if(snapshot.erase){vault.clearPass();pass=null;forceAway=false;}
                     if(snapshot.updated!=null)pass=snapshot.updated;
-                    if(pass==null||!pass.valid())forceAway=false;
+                    if(!canMini()&&(pass==null||!pass.valid()))forceAway=false;
                     String url=result.optString("remote","");
                     if(Pc.remote(url)&&!url.equals(remote)){
                         remote=url;vault.prefs.edit().putString("remote",remote).apply();
                     }
-                    boolean redraw=!online;
+                    boolean redraw=!online||hadMini!=canMini();
                     online=true;busy=false;state=result;
                     updates.receive(result);
                     hub.feed(result);
@@ -592,13 +619,13 @@ public final class Main extends Activity {
                     busy=false;
                     boolean was=online;online=false;
                     if(e instanceof Pc.Refused&&!((Pc.Refused)e).remote&&((Pc.Refused)e).status==401){
-                        revision++;pc=null;state=null;key="";pass=null;vault.clearPass();away=forceAway=false;retryHome=0;
+                        revision++;pc=null;state=null;key="";pass=null;vault.clearPass();vault.clearRelay();away=forceAway=viaMini=false;retryHome=0;
                         Renewal.schedule(this,false);hub.forget();vault.prefs.edit().remove("value").remove("iv").apply();
                         body.setAlpha(1);connectView(target.ip);fail("Срок доступа истёк или доступ отозван. Введи новый код.");
                         return;
                     }
                     if(was)page(tab);else showState();
-                    if(pass==null||!pass.valid()){forceAway=false;if(tab==2)showState();}
+                    if(!canMini()&&(pass==null||!pass.valid())){forceAway=false;if(tab==2)showState();}
                     if(force)badge.setText("●  Нет туннеля");else badge.setText(e instanceof SSLException?"●  Проверь сертификат":"●  ПК недоступен");
                     if(command!=null)toast("Нет подтверждения от ПК");
                     schedule();

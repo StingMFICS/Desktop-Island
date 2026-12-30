@@ -30,6 +30,9 @@ final class Pc {
     final String ip, fingerprint;
     final byte[] der;
     private final SSLSocketFactory factory;
+    final SSLContext context;
+    volatile Pass mini;
+    long nextBind;
     private final String origin;
     Pc(String ip,byte[] saved)throws Exception{
         if(ip.isEmpty()||!ip.equals(local(ip)))throw new IOException("IP");
@@ -53,20 +56,23 @@ final class Pc {
         tm.init(trust);
         SSLContext ssl=SSLContext.getInstance("TLS");
         ssl.init(null,tm.getTrustManagers(),null);
-        factory=ssl.getSocketFactory();
+        context=ssl;factory=ssl.getSocketFactory();
     }
     String send(String path,String token,String body)throws Exception{
         return new String(request(path,token,body,2097152,null),StandardCharsets.UTF_8);
     }
     static final class Pass {
+        final MiniLink relay;
+        Pass(MiniLink link){relay=link;url="";access="";until=0;}
         final String url,access;
         final long until;
         Pass(String url,String access,long until)throws IOException{
             if(!remote(url)||!url.endsWith("/")||!access.matches("[a-zA-Z0-9._-]{64,4096}"))throw new IOException("Grant");
-            this.url=url;this.access=access;this.until=until;
+            relay=null;this.url=url;this.access=access;this.until=until;
         }
-        boolean valid(){return until>System.currentTimeMillis()/1000+30;}
+        boolean valid(){return relay!=null?relay.valid():until>System.currentTimeMillis()/1000+30;}
         String proof(String session)throws Exception{
+            if(relay!=null)return session;
             javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA256");
             mac.init(new javax.crypto.spec.SecretKeySpec(session.getBytes(StandardCharsets.US_ASCII),"HmacSHA256"));
             StringBuilder result=new StringBuilder();
@@ -90,6 +96,7 @@ final class Pc {
         return request("apk",pass==null?session:pass.proof(session),sha,8388608,pass);
     }
     private byte[] request(String path,String token,String body,int limit,Pass pass)throws Exception{
+        if(pass!=null&&pass.relay!=null)return pass.relay.request(this,path,token,body,limit,false);
         boolean initial=path==null;
         URL url=new URL(pass!=null?pass.url+path:initial?"http://"+origin+"/identity":"https://"+origin+"/"+path);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);

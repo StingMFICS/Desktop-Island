@@ -79,7 +79,7 @@ internal sealed partial class Island {
  bool night,nightBusy;int nightLight=25,nightSound=20,oldLight=-1,oldVolume=-1;
  string oldDevice="",nightStatus="";
  string NightFile{get{return Path.Combine(Path.GetDirectoryName(prefs),"night-restore.ini");}}
- public string NightLabel{get{return nightBusy?L.T("Переключение…","Switching…"):night?L.T("Выключить ночной режим","Turn off night mode"):L.T("Включить ночной режим","Turn on night mode");}}
+ public string NightLabel{get{return QuietScene.Shared.Active?L.T("Вернуть настройки до тихой ночи","Restore before quiet night"):nightBusy?L.T("Переключение…","Switching…"):night?L.T("Выключить ночной режим","Turn off night mode"):L.T("Включить ночной режим","Turn on night mode");}}
  bool SaveNight(){
   try{
    if(oldLight<0&&oldVolume<0){if(File.Exists(NightFile))File.Delete(NightFile);return true;}
@@ -102,7 +102,8 @@ internal sealed partial class Island {
   if(SettingsChanged!=null)SettingsChanged();
  }
  public async void NightSwitch(){
-  if(nightBusy)return;
+  if(nightBusy||QuietScene.Shared.Busy)return;
+  if(QuietScene.Shared.Active){SwitchQuiet(false);return;}
   bool restore=night;
   nightBusy=true;NightInfo(L.T("Проверяю монитор и аудиовыход…","Checking display and audio output…"));
   string status="";

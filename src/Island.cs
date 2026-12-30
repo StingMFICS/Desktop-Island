@@ -253,7 +253,7 @@ internal sealed partial class Island:Form{
  void ShowMenu(){
   while(menu.Items.Count>0){var old=menu.Items[0];menu.Items.RemoveAt(0);old.Dispose();}
   Item(L.T("Настройки Desktop Island…","Desktop Island settings…"),false,()=>OpenSettings());
-  CoolingProfiles.Shared.AddMenu(menu);
+  AddQuietMenu(menu);CoolingProfiles.Shared.AddMenu(menu);
   Item("Перевести текст"+(transKey?"    Ctrl+Alt+T":""),false,OpenTranslation);
   Item("Открытые окна"+(winKey?"    Ctrl+Alt+W":""),false,WindowCards.Open);
   if(CanNight)Item(NightLabel,night,()=>NightSwitch());

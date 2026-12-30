@@ -631,7 +631,7 @@ namespace PeripheralBattery
             tray.Text=island.NeedsTunnelLogin?L.T("Dashboard · нужен вход в Dev Tunnels","Dashboard · sign in to Dev Tunnels"):"Desktop Island";
             menu.Items.Add(island.NeedsTunnelLogin?L.T("Dashboard · войти в Dev Tunnels…","Dashboard · sign in to Dev Tunnels…"):L.T("Пульт телефона · Dashboard","Phone remote · Dashboard"),null,(s,e)=>island.OpenPhone());island.AddWakeMenu(menu);
             menu.Items.Add("Перевести текст…",null,(s,e)=>island.OpenTranslation());
-            CoolingProfiles.Shared.AddMenu(menu);
+            island.AddQuietMenu(menu);CoolingProfiles.Shared.AddMenu(menu);
             menu.Items.Add("Открытые окна…",null,(s,e)=>WindowCards.Open());
             menu.Items.Add(L.T("Настройки Desktop Island…","Desktop Island settings…"),null,(s,e)=>island.OpenSettings());
             if(island.CanNight)menu.Items.Add(island.NightLabel,null,(s,e)=>island.NightSwitch());

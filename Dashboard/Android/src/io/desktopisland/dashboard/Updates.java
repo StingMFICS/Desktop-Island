@@ -84,7 +84,7 @@ final class Updates {
         if(ready()){install();return;}
         if(!a.online||a.pc==null||checking||downloading)return;
         int n=++request;
-        Pc endpoint=a.pc;Pc.Pass route=a.away?a.pass:null;String session=a.key;
+        Pc endpoint=a.pc;Pc.Pass route=a.current();String session=a.key;
         Release item=available()?latest:null;
         checking=item==null;downloading=item!=null;note="";render();
         a.worker.execute(()->{

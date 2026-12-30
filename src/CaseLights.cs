@@ -212,19 +212,29 @@ internal static class CaseLights {
   string name=d.Modes[d.Active].Name;
   return (name=="Direct"||name=="Static")&&(d.Type!=0||d.Current.All(v=>v==d.Current[0]));
  }
+ // When OpenRGB starts before GCC it may retain this exact initial ENE and Gigabyte
+ // snapshot even after RGB Fusion has set the static preset. Ignore only that signature.
+ internal static bool BootPalette(List<LedBus.Device> list){
+  if(list.Count!=4||list.Count(d=>d.Type==1)!=2||list.Count(d=>d.Type==2)!=1||list.Count(d=>d.Type==0)!=1)return false;
+  uint[] start={255,16711680,255,255,255,255,255,255};
+  return list.All(d=>d.Type==1?
+    d.Modes[d.Active].Name=="Rainbow"&&d.Current.SequenceEqual(start):
+    d.Modes[d.Active].Name=="Direct"&&d.Current.All(v=>v==0));
+ }
  internal static Saved Plan(List<LedBus.Device> list,Setting a,Saved old,bool dark){
   if(a==null||a.Mode!=0||a.Brightness<1||a.Brightness>10||Pack(a.Color,a.Brightness)==0)throw new InvalidOperationException("preset");
   if(list.Count!=4&&(dark||list.Count==0||!Matches(old,a)||!old.dark))throw new InvalidOperationException("missing");
   var s=new Saved{color=a.Color,brightness=a.Brightness,dark=dark,revision=Revision(),palettes=new Dictionary<string,uint[]>()};
+  bool startup=BootPalette(list);
   foreach(var d in list){
-   if(!IsUniformStatic(d))throw new InvalidOperationException("effect");
+   if(!IsUniformStatic(d)&&!startup)throw new InvalidOperationException("effect");
    uint[] saved=null;
    if(Matches(old,a)&&old.dark)old.palettes.TryGetValue(d.Key,out saved);
    if(saved==null||saved.Length!=d.Colors.Length||saved.All(x=>x==0)||saved.Any(x=>x>0xffffff)||(d.Type==0&&saved.Any(x=>x!=saved[0]))){
     // Gigabyte SDK starts with black buffers even while RGB Fusion is lit.
     // Use the synchronized preset as authority. ENE can report its actual quantized color.
     bool hasColor=d.Current.Any(x=>x!=0);
-    bool reuse=hasColor&&(d.Type==1&&old==null||Matches(old,a)&&!old.dark);
+    bool reuse=hasColor&&!startup&&(d.Type==1||Matches(old,a)&&!old.dark);
     saved=reuse?(uint[])d.Current.Clone():Enumerable.Repeat(Pack(a.Color,a.Brightness),d.Colors.Length).ToArray();
    }
    s.palettes[d.Key]=saved;
@@ -290,7 +300,24 @@ internal static class CaseLights {
    }
   }
  }
+ internal static bool ReadDark(){
+  if(Busy)throw new IOException("lighting busy");
+  var a=Read();
+  if(a==null)throw new IOException("GCC unavailable");
+  if(a.Off)return true;
+  if(a.Mode!=0||a.Brightness<1)throw new IOException("static RGB required");
+  var old=Load();
+  return Matches(old,a)&&old.dark;
+ }
+ internal static void ForNight(bool dark){
+  if(ReadDark()==dark)return;
+  if(Interlocked.CompareExchange(ref busy,1,0)!=0)throw new IOException("lighting busy");
+  try{error="";Switch(!dark);}
+  finally{Interlocked.Exchange(ref stamp,0);Interlocked.Exchange(ref busy,0);}
+  if(ReadDark()!=dark)throw new IOException("lighting verification");
+ }
  internal static bool Request(bool on){
+  if(QuietScene.Shared.Busy)return false;
   if(Interlocked.CompareExchange(ref busy,1,0)!=0)return false;
   error="";
   Task.Run(()=>{

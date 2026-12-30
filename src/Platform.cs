@@ -7,8 +7,8 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Reflection;
 using System.Globalization;
-[assembly:AssemblyVersion("6.0.5.0")]
-[assembly:AssemblyFileVersion("6.0.5.0")]
+[assembly:AssemblyVersion("6.0.9.0")]
+[assembly:AssemblyFileVersion("6.0.9.0")]
 [assembly:AssemblyProduct("Desktop Island")]
 [assembly:AssemblyTitle("Desktop Island")]
 namespace PeripheralBattery {
@@ -63,7 +63,7 @@ internal sealed class Welcome:Form {
  }
  internal void DrawPage(int i){
   page=i;SuspendLayout();while(Controls.Count>0)Controls[0].Dispose();
-  Caption("DESKTOP  ISLAND     /     6.0.5",23,26,13,lilac);
+  Caption("DESKTOP  ISLAND     /     6.0.9",23,26,13,lilac);
   for(int n=0;n<3;n++)Controls.Add(new Panel{Bounds=new Rectangle(441+n*32,34,25,4),BackColor=n<=i?lilac:Color.FromArgb(62,59,80)});
   if(i==0){
    Caption(L.T("Привет!","Welcome"),67,49,32,paper);

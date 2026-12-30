@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PeripheralBattery {
 // All transitions run on the Dashboard UI thread. A stopped service never
-// restarts on a delayed callback, and an expired login never opens a browser.
+// restarts on a delayed callback. Browser renewal is an explicit per-PC option.
 internal sealed class TunnelRecovery {
  static readonly int[] delays={5,15,30,60,120,300};
  int failures;
@@ -88,6 +88,45 @@ internal static class TunnelOwner {
  }
 }
 
+// Only the local CLI's account status may request renewal. Network responses,
+// phone requests and host stderr can request a probe but cannot open a URL.
+internal sealed class GitHubRenewal {
+ internal const int Unknown=0,Valid=1,SignedOut=2,Expired=3,ValidGitHub=4;
+ readonly string marker;
+ internal GitHubRenewal(string dir){marker=Path.Combine(dir,"github-reauth.pending");}
+ internal static int Classify(string status,string provider){
+  if(String.IsNullOrWhiteSpace(status))return Unknown;
+  bool github=String.Equals(provider,"github",StringComparison.OrdinalIgnoreCase);
+  string s=status.Trim().ToLowerInvariant();
+  if(s.Contains("not logged in")||s.Contains("not signed in")||s.Contains("logged out")||s.Contains("signed out"))return SignedOut;
+  if(s.Contains("login token expired")||s.Contains("login token has expired")||
+     s=="token expired"||s=="token expired."||s=="expired")
+    return github||String.IsNullOrWhiteSpace(provider)?Expired:SignedOut;
+  if(TunnelRecovery.AuthError(s))return SignedOut;
+  if(String.IsNullOrEmpty(provider)||s.Contains("expired")||s.Contains("failed"))return Unknown;
+  return github?ValidGitHub:Valid;
+ }
+ internal static bool SignedIn(int state){return state==Valid||state==ValidGitHub;}
+ internal bool Observe(int state,bool enabled,bool wanted,bool testing,bool inFlight){
+  if(testing||!enabled||!wanted||inFlight||state==Unknown)return false;
+  try{
+   // Only a confirmed GitHub session rearms automatic login. A manual logout,
+   // account change, cancelled prompt or restart must not reopen the browser.
+   if(state==ValidGitHub){
+    if(File.Exists(marker)&&(File.GetAttributes(marker)&FileAttributes.ReparsePoint)==0&&new FileInfo(marker).Length==0)
+     File.Delete(marker);
+    return false;
+   }
+   if((File.GetAttributes(Path.GetDirectoryName(marker))&FileAttributes.ReparsePoint)!=0)return false;
+   if(!File.Exists(marker)){
+    using(File.Open(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None)){}
+    return state==Expired;
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+  return false;
+ }
+}
+
 internal sealed partial class Host {
  sealed class RunInfo {
   internal volatile bool auth;
@@ -100,7 +139,9 @@ internal sealed partial class Host {
  bool missingClient;
  DateTime nextProbe=DateTime.MaxValue;
  Task<int> probe;
- const int Unknown=0,Valid=1,Expired=2;
+ const int Unknown=GitHubRenewal.Unknown;
+ readonly GitHubRenewal renewal=new GitHubRenewal(folder);
+ bool renewGitHub;
  sealed class Account {public string status{get;set;}public string provider{get;set;}}
  Process browserLogin;
  string shownState="";
@@ -160,7 +201,7 @@ internal sealed partial class Host {
  void RelayFailed(bool expired){
   ReleaseRelay();var now=DateTime.UtcNow;
   recovery.Failed(now,expired);
-  if(recovery.NeedsLogin)nextProbe=now.AddMinutes(1);
+  if(recovery.NeedsLogin)nextProbe=renewGitHub?now.AddSeconds(3):now.AddMinutes(1);
   else if(!missingClient)nextProbe=now;
  }
  void StopRelay(){
@@ -181,9 +222,7 @@ internal sealed partial class Host {
   try{
    var file=FindClient();if(file==null)return Unknown;
    var data=ReadJson<Account>(file,"user show");
-   if(data==null||String.IsNullOrEmpty(data.status))return Unknown;
-   if(TunnelRecovery.AuthError(data.status))return Expired;
-   if(!String.IsNullOrEmpty(data.provider))return Valid;
+   if(data!=null)return GitHubRenewal.Classify(data.status,data.provider);
   }catch{}
   return Unknown;
  }
@@ -194,7 +233,7 @@ internal sealed partial class Host {
    bool success=browserLogin.ExitCode==0;browserLogin.Dispose();browserLogin=null;
    if(success){
     recovery.Checked(now,true,linked);
-    retry=DateTime.MinValue;nextProbe=now.AddMinutes(30);
+    retry=DateTime.MinValue;nextProbe=now.AddSeconds(5);
    }else nextProbe=now;
   }
   if(relay!=null){
@@ -207,8 +246,9 @@ internal sealed partial class Host {
   if(probe!=null&&probe.IsCompleted){
    int result=probe.Status==TaskStatus.RanToCompletion?probe.Result:Unknown;probe=null;
    if(result!=Unknown){
-    bool was=recovery.NeedsLogin;recovery.Checked(now,result==Valid,linked);
-    if(was&&result==Valid)retry=DateTime.MinValue;
+    bool was=recovery.NeedsLogin,valid=GitHubRenewal.SignedIn(result);recovery.Checked(now,valid,linked);
+    if(was&&valid)retry=DateTime.MinValue;
+    if(renewal.Observe(result,renewGitHub,recovery.Wanted,testing,browserLogin!=null))BeginSignIn(true);
    }
    nextProbe=now.AddMinutes(result==Unknown||recovery.NeedsLogin?1:30);
   }

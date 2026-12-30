@@ -68,7 +68,7 @@ internal sealed partial class Island {
  bool awaitingSave;
  long fanHintUntil;
  string fanHint="";
- const int FanBlockHeight=139;
+ const int FanBlockHeight=179;
  int SystemFanY{get{return HasTemps?340:295;}}
  static readonly CoolingProfiles.Mode[] FanButtons={CoolingProfiles.Mode.Auto,CoolingProfiles.Mode.Quiet,CoolingProfiles.Mode.Minimum,CoolingProfiles.Mode.Manual};
  static string FanCaption(int i){
@@ -94,12 +94,13 @@ internal sealed partial class Island {
  }
  void CoolingBlock(int y){
   var st=CoolingProfiles.Shared.GetStatus();
-  Box(18,y+4,372,130,16,Color.FromArgb(17,Mint));
+  Box(18,y+4,372,170,16,Color.FromArgb(17,Mint));
   if(CoolingProfiles.Shared.MinutesLeft==0){
    FanIcon(39,y+23,Mint);
    TextAt(L.T("Корпус","Case fans"),56,y+22,92,14,Ink,true);
   }
   Thermals(y);
+  DrawQuiet(y);
   TextAt(FanLine(st),144,y+22,232,12.5f,Soft,true,2);
   Box(26,y+39,356,32,12,Color.FromArgb(70,Color.Black));
   for(int i=0;i<4;i++){
@@ -113,7 +114,12 @@ internal sealed partial class Island {
   }
  }
  bool CoolingClick(int y){
-  if(!Over(18,y+4,372,130))return false;
+  if(!Over(18,y+4,372,170))return false;
+  if(QuietScene.Shared.Busy)return true;
+  if(mouseY>=y+127){
+   if(Over(26,y+128,356,38))SwitchQuiet(!QuietScene.Shared.Active);
+   return true;
+  }
   if(Over(248,y+78,134,48)){if(!CaseLights.Busy)CaseLights.Request(CaseLights.IsOff);draw=true;return true;}
   int i=Over(26,y+38,356,34)?(mouseX-26)/89:3;
   if(i==3){

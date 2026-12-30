@@ -73,10 +73,16 @@ public final class WakeWatch extends JobService {
         String marker=v.get("value");if(marker.isEmpty())return false;
         Pc pc=new Pc(v.get("ip"),v.bytes("cert"));
         String token=v.read(pc);Pc.Pass pass=v.readPass(pc);
-        if(outside&&pass==null)return false;
+        if(outside&&pass==null&&pc.mini==null)return false;
         String reply;
-        try{reply=pc.via(outside?pass:null,"status",token,"wakecheck");}
-        catch(Exception fail){if(outside||pass==null)return false;reply=pc.via(pass,"status",token,"wakecheck");}
+        try{reply=pc.via(outside?(pass!=null?pass:pc.mini):null,"status",token,"wakecheck");}
+        catch(Exception fail){
+            if(!outside&&pass!=null){
+                try{reply=pc.via(pass,"status",token,"wakecheck");}
+                catch(Exception e){if(pc.mini==null)return false;reply=pc.via(pc.mini,"status",token,"wakecheck");}
+            }else if(pc.mini!=null&&(!outside||pass!=null))reply=pc.via(pc.mini,"status",token,"wakecheck");
+            else return false;
+        }
         JSONObject info=new JSONObject(reply);
         if(!info.optBoolean("ready")||!v.get("value").equals(marker)||Thread.currentThread().isInterrupted())return false;
         received(this,info);return true;
